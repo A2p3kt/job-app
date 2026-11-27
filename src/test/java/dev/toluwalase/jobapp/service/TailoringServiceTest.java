@@ -1,5 +1,8 @@
 package dev.toluwalase.jobapp.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
+import org.springframework.transaction.support.TransactionOperations;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -70,6 +73,8 @@ public class TailoringServiceTest {
     private List<ProfileItem> testItems;
     private JobMatchDto testMatch;
 
+    private static final int DAILY_LIMIT = 5;
+
     @BeforeEach
     void setUp() {
         // Initialize service with no API key (offline deterministic mode)
@@ -83,7 +88,9 @@ public class TailoringServiceTest {
                 null,
                 new ObjectMapper(),
                 "",
-                "gemini-3.1-flash-lite"
+                "gemini-3.1-flash-lite",
+                TransactionOperations.withoutTransaction(),
+                DAILY_LIMIT
         );
 
         testUser = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");
@@ -242,6 +249,32 @@ public class TailoringServiceTest {
         assertTrue(result.getTailoredCvContent().contains("Toluwalase Ayoola"));
         assertTrue(result.getTailoredCoverLetterContent().contains("Nordic Tech Solutions"));
         verify(kitRepository).save(any(ApplicationKit.class));
+    }
+
+    @Test
+    @DisplayName("generateOrGetKit refuses new kits once the daily limit is reached, before any generation")
+    void testGenerateOrGetKitEnforcesDailyQuota() {
+        when(kitRepository.findByUserIdAndJobPostingId(1L, 100L)).thenReturn(Optional.empty());
+        when(kitRepository.countByUserIdAndCreatedAtAfter(eq(1L), any(LocalDateTime.class)))
+                .thenReturn((long) DAILY_LIMIT);
+
+        KitQuotaExceededException ex = assertThrows(KitQuotaExceededException.class,
+                () -> tailoringService.generateOrGetKit(1L, 100L));
+
+        assertEquals(DAILY_LIMIT, ex.getDailyLimit());
+        verify(kitRepository, never()).save(any(ApplicationKit.class));
+        verifyNoInteractions(matchingEngineService);
+    }
+
+    @Test
+    @DisplayName("generateOrGetKit still returns an existing kit when the daily limit is reached")
+    void testExistingKitIsNotSubjectToQuota() {
+        ApplicationKit existingKit = new ApplicationKit(testUser, testJob, 80, "r", "CV", "CL", "DRAFT");
+        existingKit.setId(501L);
+        when(kitRepository.findByUserIdAndJobPostingId(1L, 100L)).thenReturn(Optional.of(existingKit));
+
+        assertEquals(501L, tailoringService.generateOrGetKit(1L, 100L).getId());
+        verify(kitRepository, never()).countByUserIdAndCreatedAtAfter(any(), any());
     }
 
     @Test

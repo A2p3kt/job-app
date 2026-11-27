@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.RestClient;
 
 import dev.toluwalase.jobapp.domain.AppUser;
@@ -52,7 +54,6 @@ import tools.jackson.databind.ObjectMapper;
  * zero crashes and 100% offline testability.
  */
 @Service
-@Transactional
 public class TailoringService {
 
     private static final Logger log = LoggerFactory.getLogger(TailoringService.class);
@@ -67,6 +68,8 @@ public class TailoringService {
     private final ObjectMapper objectMapper;
     private final String geminiApiKey;
     private final String geminiModel;
+    private final TransactionOperations transactionOperations;
+    private final int dailyGenerationLimit;
 
     /**
      * Explicit constructor injection without Lombok.
@@ -80,7 +83,9 @@ public class TailoringService {
             @Autowired(required = false) RestClient.Builder restClientBuilder,
             @Autowired(required = false) ObjectMapper objectMapper,
             @Value("${gemini.api.key:}") String geminiApiKey,
-            @Value("${gemini.model:gemini-3.1-flash-lite}") String geminiModel) {
+            @Value("${gemini.model:gemini-3.1-flash-lite}") String geminiModel,
+            TransactionOperations transactionOperations,
+            @Value("${app.kits.daily-generation-limit:20}") int dailyGenerationLimit) {
         this.kitRepository = kitRepository;
         this.jobRepository = jobRepository;
         this.userRepository = userRepository;
@@ -99,6 +104,8 @@ public class TailoringService {
                 .build();
 
         this.objectMapper = (objectMapper != null) ? objectMapper : new ObjectMapper();
+        this.transactionOperations = transactionOperations;
+        this.dailyGenerationLimit = dailyGenerationLimit;
         this.geminiApiKey = (geminiApiKey != null) ? geminiApiKey.trim() : "";
         this.geminiModel = (geminiModel != null && !geminiModel.isBlank()) ? geminiModel.trim()
                 : "gemini-3.1-flash-lite";
@@ -113,17 +120,50 @@ public class TailoringService {
     /**
      * Generates or retrieves an existing ApplicationKit for a given candidate user
      * ID and job posting ID.
+     * <p>
+     * Runs in three steps so no database transaction (and pooled connection) is held
+     * during the slow AI call: a short read transaction that also enforces the daily
+     * quota, the generation itself, and a short write transaction.
      *
      * @param userId Primary key of the candidate AppUser
      * @param jobId  Primary key of the target JobPosting
      * @return Generated or existing ApplicationKit entity
+     * @throws KitQuotaExceededException if the user has hit today's generation limit
      */
     public ApplicationKit generateOrGetKit(Long userId, Long jobId) {
+        GenerationContext ctx = transactionOperations.execute(status -> loadGenerationContext(userId, jobId));
+        if (ctx.existingKit() != null) {
+            log.info("Found existing ApplicationKit (ID: {}) for user ID {} and job ID {}",
+                    ctx.existingKit().getId(), userId, jobId);
+            return ctx.existingKit();
+        }
+
+        String[] materials = generateMaterials(ctx);
+
+        return transactionOperations.execute(status -> saveNewKit(ctx, materials));
+    }
+
+    /**
+     * Everything generation needs, fully loaded inside the read transaction so the AI
+     * step can run with no persistence context or transaction open.
+     */
+    private record GenerationContext(ApplicationKit existingKit, AppUser user, JobPosting job,
+                                     MasterProfile profile, List<ProfileItem> items, JobMatchDto match) {
+        static GenerationContext existing(ApplicationKit kit) {
+            return new GenerationContext(kit, null, null, null, null, null);
+        }
+    }
+
+    private GenerationContext loadGenerationContext(Long userId, Long jobId) {
         Optional<ApplicationKit> existing = kitRepository.findByUserIdAndJobPostingId(userId, jobId);
         if (existing.isPresent()) {
-            log.info("Found existing ApplicationKit (ID: {}) for user ID {} and job ID {}",
-                    existing.get().getId(), userId, jobId);
-            return existing.get();
+            return GenerationContext.existing(existing.get());
+        }
+
+        long generatedToday = kitRepository.countByUserIdAndCreatedAtAfter(userId, LocalDateTime.now().minusHours(24));
+        if (generatedToday >= dailyGenerationLimit) {
+            log.warn("User ID {} hit the daily kit generation limit ({})", userId, dailyGenerationLimit);
+            throw new KitQuotaExceededException(dailyGenerationLimit);
         }
 
         AppUser user = userRepository.findById(userId)
@@ -135,42 +175,54 @@ public class TailoringService {
         MasterProfile profile = profileRepository.findByUserId(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Master profile not found for user ID: " + userId));
 
+        // Initialize lazy associations used by the generators and the matcher.
+        Hibernate.initialize(profile.getUser());
+        Hibernate.initialize(profile.getItems());
+
         List<ProfileItem> items = itemRepository.findByProfileId(profile.getId());
         JobMatchDto match = matchingEngineService.scoreJob(profile, job);
+        return new GenerationContext(null, user, job, profile, items, match);
+    }
 
-        String tailoredCv;
-        String tailoredCoverLetter;
-
+    private String[] generateMaterials(GenerationContext ctx) {
         if (!geminiApiKey.isEmpty()) {
-            log.info("Gemini API key detected. Attempting live AI tailoring for job ID: {}", jobId);
+            log.info("Gemini API key detected. Attempting live AI tailoring for job ID: {}", ctx.job().getId());
             try {
-                String[] aiGenerated = callGeminiAi(profile, items, job, match);
-                tailoredCv = aiGenerated[0];
-                tailoredCoverLetter = aiGenerated[1];
+                return callGeminiAi(ctx.profile(), ctx.items(), ctx.job(), ctx.match());
             } catch (Exception ex) {
                 log.warn("Gemini API call failed ({}). Falling back to deterministic offline template generator.",
                         ex.getMessage());
-                tailoredCv = generateDeterministicCv(profile, items, job, match);
-                tailoredCoverLetter = generateDeterministicCoverLetter(profile, items, job, match);
             }
         } else {
             log.info("No Gemini API key configured. Utilizing deterministic offline template generator.");
-            tailoredCv = generateDeterministicCv(profile, items, job, match);
-            tailoredCoverLetter = generateDeterministicCoverLetter(profile, items, job, match);
+        }
+        return new String[] {
+                generateDeterministicCv(ctx.profile(), ctx.items(), ctx.job(), ctx.match()),
+                generateDeterministicCoverLetter(ctx.profile(), ctx.items(), ctx.job(), ctx.match())
+        };
+    }
+
+    private ApplicationKit saveNewKit(GenerationContext ctx, String[] materials) {
+        Long userId = ctx.user().getId();
+        Long jobId = ctx.job().getId();
+        // A concurrent request (e.g. a double-click) may have saved a kit while we were generating.
+        Optional<ApplicationKit> raced = kitRepository.findByUserIdAndJobPostingId(userId, jobId);
+        if (raced.isPresent()) {
+            return raced.get();
         }
 
         ApplicationKit kit = new ApplicationKit(
-                user,
-                job,
-                match.getMatchScore(),
-                String.join(", ", match.getMatchReasons()),
-                tailoredCv,
-                tailoredCoverLetter,
+                ctx.user(),   // detached is fine: no cascade, only the foreign keys are written
+                ctx.job(),
+                ctx.match().getMatchScore(),
+                String.join(", ", ctx.match().getMatchReasons()),
+                materials[0],
+                materials[1],
                 "DRAFT");
 
         ApplicationKit savedKit = kitRepository.save(kit);
         log.info("Successfully persisted ApplicationKit (ID: {}) for user '{}' targeting '{}' at '{}'",
-                savedKit.getId(), user.getUsername(), job.getTitle(), job.getCompany());
+                savedKit.getId(), ctx.user().getUsername(), ctx.job().getTitle(), ctx.job().getCompany());
         return savedKit;
     }
 
@@ -183,6 +235,7 @@ public class TailoringService {
      * @param coverLetterContent Updated Cover Letter text
      * @return The updated kit, or empty if no such kit belongs to the user
      */
+    @Transactional
     public Optional<ApplicationKit> updateKit(Long kitId, Long userId, String cvContent, String coverLetterContent) {
         return kitRepository.findByIdAndUserId(kitId, userId).map(kit -> {
             kit.setTailoredCvContent(cvContent);
@@ -237,8 +290,10 @@ public class TailoringService {
 
         for (String modelName : targetModels) {
             try {
+                // The key goes in a header, not the URL: client exception messages include the
+                // request URL, and those messages are logged below.
                 String requestUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName
-                        + ":generateContent?key=" + geminiApiKey;
+                        + ":generateContent";
 
                 String requestBody = objectMapper.writeValueAsString(Collections.singletonMap("contents",
                         Collections.singletonList(Collections.singletonMap("parts",
@@ -246,6 +301,7 @@ public class TailoringService {
 
                 byte[] responseBytes = restClient.post()
                         .uri(requestUrl)
+                        .header("x-goog-api-key", geminiApiKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .accept(MediaType.APPLICATION_JSON)
                         .body(requestBody)

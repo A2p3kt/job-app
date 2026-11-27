@@ -20,6 +20,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import dev.toluwalase.jobapp.domain.ApplicationKit;
 import dev.toluwalase.jobapp.domain.MasterProfile;
+import dev.toluwalase.jobapp.service.KitQuotaExceededException;
 import dev.toluwalase.jobapp.service.PdfExportService;
 import dev.toluwalase.jobapp.service.ProfileService;
 import dev.toluwalase.jobapp.service.TailoringService;
@@ -78,6 +79,9 @@ public class KitWebController {
             ApplicationKit kit = tailoringService.generateOrGetKit(profile.getUser().getId(), jobId);
             log.info("Redirecting user '{}' to kit editor for kit ID: {}", username, kit.getId());
             return "redirect:/kits/" + kit.getId() + "/edit";
+        } catch (KitQuotaExceededException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            return "redirect:/jobs";
         } catch (Exception ex) {
             log.error("Failed to generate application kit for job ID {}: {}", jobId, ex.getMessage(), ex);
             redirectAttributes.addFlashAttribute("errorMessage",

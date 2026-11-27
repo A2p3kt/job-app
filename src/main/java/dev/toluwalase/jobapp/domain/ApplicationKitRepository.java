@@ -1,5 +1,6 @@
 package dev.toluwalase.jobapp.domain;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,5 +34,10 @@ public interface ApplicationKitRepository extends CrudRepository<ApplicationKit,
      * Ownership-scoped lookup: returns the kit only if it belongs to the given user.
      */
     Optional<ApplicationKit> findByIdAndUserId(Long id, Long userId);
+
+    /**
+     * Counts kits a user has generated since the given instant (daily quota check).
+     */
+    long countByUserIdAndCreatedAtAfter(Long userId, LocalDateTime since);
 }
 

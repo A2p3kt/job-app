@@ -2,6 +2,7 @@ package dev.toluwalase.jobapp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import dev.toluwalase.jobapp.domain.AppUserRepository;
@@ -22,7 +24,8 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 /**
  * Boots the real {@code prod} profile against an embedded PostgreSQL to check that the
  * Flyway migrations match the JPA mappings ({@code ddl-auto=validate}) both on a fresh
- * database and on a database created by v1 (Hibernate {@code ddl-auto=update}, no Flyway).
+ * database and on a database created by v1 (the V1 schema, i.e. what Hibernate
+ * {@code ddl-auto=update} generated, with data and no Flyway history).
  */
 class FlywayPostgresMigrationTest {
 
@@ -35,7 +38,8 @@ class FlywayPostgresMigrationTest {
             JdbcTemplate jdbc = app.getBean(JdbcTemplate.class);
             assertThat(appliedMigrations(jdbc)).containsExactly(
                     Map.of("version", "1", "type", "SQL"),
-                    Map.of("version", "2", "type", "SQL"));
+                    Map.of("version", "2", "type", "SQL"),
+                    Map.of("version", "3", "type", "SQL"));
 
             // Prod never seeds the demo account.
             assertThat(app.getBean(AppUserRepository.class).existsByUsername("tolu")).isFalse();
@@ -54,22 +58,35 @@ class FlywayPostgresMigrationTest {
     @DisplayName("Existing v1 database: baselined at V1, only later migrations run, data kept")
     void upgradeFromV1Database() throws Exception {
         try (EmbeddedPostgres pg = EmbeddedPostgres.start()) {
-            // 1. Recreate a v1 deployment: Hibernate builds the schema, no Flyway history.
-            try (ConfigurableApplicationContext v1 = startProd(pg,
-                    "--spring.flyway.enabled=false",
-                    "--spring.jpa.hibernate.ddl-auto=update")) {
-                v1.getBean(ProfileService.class).createUserWithProfile(
-                        "existing", "existing@example.com", "c2FsdA==:aGFzaA==", JobCategory.MARKETING);
+            // 1. Recreate a v1 deployment: the v1 Hibernate-generated schema (V1 script),
+            //    some data, and no Flyway history table.
+            JdbcTemplate v1 = new JdbcTemplate(pg.getPostgresDatabase());
+            String v1Schema = new String(new ClassPathResource("db/migration/V1__baseline_schema.sql")
+                    .getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            for (String statement : v1Schema.replaceAll("(?m)^--.*$", "").split(";")) {
+                if (!statement.isBlank()) {
+                    v1.execute(statement);
+                }
             }
+            v1.update("insert into app_users (username, email, password_hash, oauth_provider, role) "
+                    + "values ('existing', 'existing@example.com', 'c2FsdA==:aGFzaA==', 'LOCAL', 'ROLE_USER')");
+            v1.update("insert into job_postings (external_id, category, title, company, scraped_at) "
+                    + "values ('ext-1', 'TECHNOLOGY', 'Dev', 'Acme', now())");
+            v1.update("insert into application_kits (user_id, job_id, status, updated_at) "
+                    + "select u.id, j.id, 'DRAFT', timestamp '2026-01-02 03:04:05' from app_users u, job_postings j");
 
             // 2. Boot this version on top of it with the real prod configuration.
             try (ConfigurableApplicationContext app = startProd(pg)) {
                 JdbcTemplate jdbc = app.getBean(JdbcTemplate.class);
                 assertThat(appliedMigrations(jdbc)).containsExactly(
                         Map.of("version", "1", "type", "BASELINE"),
-                        Map.of("version", "2", "type", "SQL"));
+                        Map.of("version", "2", "type", "SQL"),
+                        Map.of("version", "3", "type", "SQL"));
                 assertThat(app.getBean(AppUserRepository.class).existsByUsername("existing")).isTrue();
                 assertThat(jdbc.queryForObject("select count(*) from spring_session", Integer.class)).isZero();
+                // V3 backfilled created_at from updated_at for existing kits.
+                assertThat(jdbc.queryForObject("select created_at = updated_at from application_kits", Boolean.class))
+                        .isTrue();
             }
         }
     }

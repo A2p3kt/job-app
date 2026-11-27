@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.toluwalase.jobapp.domain.ApplicationKit;
 import dev.toluwalase.jobapp.domain.ApplicationKitRepository;
 import dev.toluwalase.jobapp.domain.MasterProfile;
+import dev.toluwalase.jobapp.service.KitQuotaExceededException;
 import dev.toluwalase.jobapp.service.PdfExportService;
 import dev.toluwalase.jobapp.service.ProfileService;
 import dev.toluwalase.jobapp.service.TailoringService;
@@ -78,6 +80,15 @@ public class KitApiController {
         MasterProfile profile = profileService.getOrCreateProfile(username);
         ApplicationKit kit = tailoringService.generateOrGetKit(profile.getUser().getId(), jobId);
         return ResponseEntity.status(HttpStatus.CREATED).body(kit);
+    }
+
+    /**
+     * Daily generation limit reached: 429 with a human-readable message.
+     */
+    @ExceptionHandler(KitQuotaExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleQuotaExceeded(KitQuotaExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of("error", ex.getMessage(), "dailyLimit", ex.getDailyLimit()));
     }
 
     private Long currentUserId(Principal principal) {
