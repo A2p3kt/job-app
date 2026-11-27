@@ -48,7 +48,9 @@ public class ProfileApiControllerTest {
     @BeforeEach
     void setUp() {
         ProfileApiController controller = new ProfileApiController(profileService);
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .defaultRequest(get("/").principal(() -> "tolu"))
+                .build();
         objectMapper = new ObjectMapper();
 
         AppUser user = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");

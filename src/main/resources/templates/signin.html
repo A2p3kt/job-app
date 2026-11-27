@@ -47,7 +47,7 @@
             </div>
 
             <!-- Sign In Form -->
-            <form action="/signin" method="POST" class="space-y-5">
+            <form th:action="@{/signin}" method="post" class="space-y-5">
                 <div>
                     <label for="username" class="block text-sm font-semibold text-slate-700 mb-1.5">
                         Username or Email
@@ -55,7 +55,7 @@
                     <div class="relative">
                         <input id="username" name="username" type="text" autocomplete="username" required
                                th:value="${username}"
-                               placeholder="e.g. tolu or candidate@example.com"
+                               placeholder="e.g. jdoe or candidate@example.com"
                                class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm transition">
                     </div>
                 </div>
@@ -72,7 +72,7 @@
                 </div>
 
                 <!-- Demo Credentials Callout -->
-                <div class="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-900 flex items-start space-x-2">
+                <div th:if="${demoAccountEnabled}" class="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-900 flex items-start space-x-2">
                     <span class="text-base leading-none">💡</span>
                     <div>
                         <span class="font-bold">Demo credentials:</span><br>

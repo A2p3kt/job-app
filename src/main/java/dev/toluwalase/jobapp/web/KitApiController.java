@@ -50,10 +50,6 @@ public class KitApiController {
         this.kitRepository = kitRepository;
     }
 
-    private String resolveUsername(Principal principal) {
-        return (principal != null) ? principal.getName() : "tolu";
-    }
-
     /**
      * Retrieves all ApplicationKits owned by the current candidate.
      *
@@ -62,7 +58,7 @@ public class KitApiController {
      */
     @GetMapping
     public ResponseEntity<List<ApplicationKit>> getUserKits(Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         MasterProfile profile = profileService.getOrCreateProfile(username);
         List<ApplicationKit> kits = kitRepository.findByUserIdOrderByUpdatedAtDesc(profile.getUser().getId());
         return ResponseEntity.ok(kits);
@@ -77,80 +73,80 @@ public class KitApiController {
      */
     @PostMapping("/generate/{jobId}")
     public ResponseEntity<ApplicationKit> generateKit(@PathVariable Long jobId, Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         log.info("API request to generate ApplicationKit for user '{}' targeting job ID {}", username, jobId);
         MasterProfile profile = profileService.getOrCreateProfile(username);
         ApplicationKit kit = tailoringService.generateOrGetKit(profile.getUser().getId(), jobId);
         return ResponseEntity.status(HttpStatus.CREATED).body(kit);
     }
 
-    /**
-     * Retrieves an ApplicationKit by its primary key.
-     *
-     * @param kitId Primary key of the ApplicationKit
-     * @return 200 OK with kit, or 404 Not Found
-     */
-    @GetMapping("/{kitId}")
-    public ResponseEntity<ApplicationKit> getKit(@PathVariable Long kitId) {
-        return tailoringService.getKitById(kitId)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    private Long currentUserId(Principal principal) {
+        return profileService.getOrCreateProfile(principal.getName()).getUser().getId();
     }
 
     /**
-     * Updates tailored CV and Cover Letter text for an existing ApplicationKit.
+     * Retrieves one of the signed-in user's ApplicationKits.
      *
-     * @param kitId   Primary key of the ApplicationKit
-     * @param payload Map containing 'tailoredCvContent' and/or 'tailoredCoverLetterContent'
-     * @return 200 OK with the updated ApplicationKit
+     * @param kitId     Primary key of the ApplicationKit
+     * @param principal Authenticated user security principal
+     * @return 200 OK with kit, or 404 if it doesn't exist or belongs to someone else
+     */
+    @GetMapping("/{kitId}")
+    public ResponseEntity<ApplicationKit> getKit(@PathVariable Long kitId, Principal principal) {
+        return ResponseEntity.of(tailoringService.getKitForUser(kitId, currentUserId(principal)));
+    }
+
+    /**
+     * Updates tailored CV and Cover Letter text for one of the signed-in user's kits.
+     *
+     * @param kitId     Primary key of the ApplicationKit
+     * @param payload   Map containing 'tailoredCvContent' and/or 'tailoredCoverLetterContent'
+     * @param principal Authenticated user security principal
+     * @return 200 OK with the updated ApplicationKit, or 404
      */
     @PutMapping("/{kitId}")
     public ResponseEntity<ApplicationKit> updateKit(@PathVariable Long kitId,
-                                                    @RequestBody Map<String, String> payload) {
+                                                    @RequestBody Map<String, String> payload,
+                                                    Principal principal) {
         String cvContent = payload.getOrDefault("tailoredCvContent", "");
         String coverLetterContent = payload.getOrDefault("tailoredCoverLetterContent", "");
         log.info("API request to update ApplicationKit (ID: {})", kitId);
-        ApplicationKit updated = tailoringService.updateKit(kitId, cvContent, coverLetterContent);
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.of(tailoringService.updateKit(kitId, currentUserId(principal), cvContent, coverLetterContent));
     }
 
     /**
-     * Exports and streams the candidate's tailored CV as an ATS-friendly PDF.
+     * Exports one of the signed-in user's tailored CVs as an ATS-friendly PDF.
      *
-     * @param kitId Primary key of the ApplicationKit
-     * @return PDF binary byte stream with Content-Disposition header
+     * @param kitId     Primary key of the ApplicationKit
+     * @param principal Authenticated user security principal
+     * @return PDF binary byte stream with Content-Disposition header, or 404
      */
     @GetMapping("/{kitId}/pdf/cv")
-    public ResponseEntity<byte[]> downloadCvPdf(@PathVariable Long kitId) {
-        return tailoringService.getKitById(kitId)
-                .map(kit -> {
-                    byte[] pdf = pdfExportService.generateCvPdf(kit);
-                    String sanitized = kit.getJobPosting().getTitle().replaceAll("[^a-zA-Z0-9.-]", "_");
-                    return ResponseEntity.ok()
-                            .contentType(MediaType.APPLICATION_PDF)
-                            .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"CV-" + sanitized + ".pdf\"")
-                            .body(pdf);
-                })
+    public ResponseEntity<byte[]> downloadCvPdf(@PathVariable Long kitId, Principal principal) {
+        return tailoringService.getKitForUser(kitId, currentUserId(principal))
+                .map(kit -> pdfResponse(pdfExportService.generateCvPdf(kit), "CV-", kit))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     /**
-     * Exports and streams the candidate's tailored Cover Letter as a PDF.
+     * Exports one of the signed-in user's tailored Cover Letters as a PDF.
      *
-     * @param kitId Primary key of the ApplicationKit
-     * @return PDF binary byte stream with Content-Disposition header
+     * @param kitId     Primary key of the ApplicationKit
+     * @param principal Authenticated user security principal
+     * @return PDF binary byte stream with Content-Disposition header, or 404
      */
     @GetMapping("/{kitId}/pdf/cover-letter")
-    public ResponseEntity<byte[]> downloadCoverLetterPdf(@PathVariable Long kitId) {
-        return tailoringService.getKitById(kitId)
-                .map(kit -> {
-                    byte[] pdf = pdfExportService.generateCoverLetterPdf(kit);
-                    String sanitized = kit.getJobPosting().getTitle().replaceAll("[^a-zA-Z0-9.-]", "_");
-                    return ResponseEntity.ok()
-                            .contentType(MediaType.APPLICATION_PDF)
-                            .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"Cover-Letter-" + sanitized + ".pdf\"")
-                            .body(pdf);
-                })
+    public ResponseEntity<byte[]> downloadCoverLetterPdf(@PathVariable Long kitId, Principal principal) {
+        return tailoringService.getKitForUser(kitId, currentUserId(principal))
+                .map(kit -> pdfResponse(pdfExportService.generateCoverLetterPdf(kit), "Cover-Letter-", kit))
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    private static ResponseEntity<byte[]> pdfResponse(byte[] pdf, String prefix, ApplicationKit kit) {
+        String sanitized = kit.getJobPosting().getTitle().replaceAll("[^a-zA-Z0-9.-]", "_");
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + prefix + sanitized + ".pdf\"")
+                .body(pdf);
     }
 }

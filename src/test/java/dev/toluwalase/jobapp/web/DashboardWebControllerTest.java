@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
@@ -64,6 +63,7 @@ public class DashboardWebControllerTest {
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setViewResolvers(viewResolver)
+                .defaultRequest(get("/").principal(() -> "tolu"))
                 .build();
 
         testUser = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");
@@ -140,20 +140,17 @@ public class DashboardWebControllerTest {
     }
 
     @Test
-    @DisplayName("GET /dashboard resolves user identity from session")
+    @DisplayName("GET /dashboard resolves user identity from the authenticated principal")
     void testShowDashboardFromSession() throws Exception {
         AppUser sessionUser = new AppUser("sarah", "sarah@example.com", "hash", "LOCAL", "ROLE_USER");
         sessionUser.setId(2L);
         MasterProfile sessionProfile = new MasterProfile(sessionUser, JobCategory.HEALTHCARE, "Sarah M", "123", "Nurse", "Bio", "Care", "Helsinki", "Health");
 
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("username", "sarah");
-
         when(profileService.getOrCreateProfile("sarah")).thenReturn(sessionProfile);
         when(tailoringService.getKitsForUser(2L)).thenReturn(Collections.emptyList());
         when(jobPostingRepository.count()).thenReturn(3L);
 
-        mockMvc.perform(get("/dashboard").session(session))
+        mockMvc.perform(get("/dashboard").principal(() -> "sarah"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("dashboard"))
                 .andExpect(model().attribute("totalKits", 0));

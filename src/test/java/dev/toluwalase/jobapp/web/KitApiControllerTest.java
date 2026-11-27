@@ -72,7 +72,9 @@ public class KitApiControllerTest {
                 profileService,
                 kitRepository
         );
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .defaultRequest(get("/").principal(() -> "tolu"))
+                .build();
         objectMapper = new ObjectMapper();
 
         testUser = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");
@@ -111,9 +113,10 @@ public class KitApiControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/kits/{kitId} returns 200 OK when kit exists")
+    @DisplayName("GET /api/v1/kits/{kitId} returns 200 OK when the user owns the kit")
     void testGetKit() throws Exception {
-        when(tailoringService.getKitById(5L)).thenReturn(Optional.of(testKit));
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(5L, 1L)).thenReturn(Optional.of(testKit));
 
         mockMvc.perform(get("/api/v1/kits/5"))
                 .andExpect(status().isOk())
@@ -121,9 +124,20 @@ public class KitApiControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/v1/kits/{kitId} returns 404 for a kit owned by another user")
+    void testGetKitNotOwned() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(6L, 1L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/v1/kits/6"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("PUT /api/v1/kits/{kitId} updates kit text and returns 200 OK")
     void testUpdateKit() throws Exception {
-        when(tailoringService.updateKit(eq(5L), any(), any())).thenReturn(testKit);
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.updateKit(eq(5L), eq(1L), any(), any())).thenReturn(Optional.of(testKit));
 
         Map<String, String> payload = Map.of(
                 "tailoredCvContent", "# Updated CV",
@@ -136,14 +150,15 @@ public class KitApiControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(5));
 
-        verify(tailoringService).updateKit(eq(5L), eq("# Updated CV"), eq("Updated Letter"));
+        verify(tailoringService).updateKit(eq(5L), eq(1L), eq("# Updated CV"), eq("Updated Letter"));
     }
 
     @Test
     @DisplayName("GET /api/v1/kits/{kitId}/pdf/cv returns PDF byte stream")
     void testDownloadCvPdf() throws Exception {
         byte[] pdfBytes = "%PDF-1.4 mock cv pdf".getBytes();
-        when(tailoringService.getKitById(5L)).thenReturn(Optional.of(testKit));
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(5L, 1L)).thenReturn(Optional.of(testKit));
         when(pdfExportService.generateCvPdf(testKit)).thenReturn(pdfBytes);
 
         mockMvc.perform(get("/api/v1/kits/5/pdf/cv"))
@@ -157,7 +172,8 @@ public class KitApiControllerTest {
     @DisplayName("GET /api/v1/kits/{kitId}/pdf/cover-letter returns PDF byte stream")
     void testDownloadCoverLetterPdf() throws Exception {
         byte[] pdfBytes = "%PDF-1.4 mock cover letter pdf".getBytes();
-        when(tailoringService.getKitById(5L)).thenReturn(Optional.of(testKit));
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(5L, 1L)).thenReturn(Optional.of(testKit));
         when(pdfExportService.generateCoverLetterPdf(testKit)).thenReturn(pdfBytes);
 
         mockMvc.perform(get("/api/v1/kits/5/pdf/cover-letter"))

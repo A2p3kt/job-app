@@ -14,7 +14,6 @@ import dev.toluwalase.jobapp.domain.JobPostingRepository;
 import dev.toluwalase.jobapp.domain.MasterProfile;
 import dev.toluwalase.jobapp.service.ProfileService;
 import dev.toluwalase.jobapp.service.TailoringService;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * Controller handling web requests for the candidate application dashboard.
@@ -38,28 +37,17 @@ public class DashboardWebController {
         this.jobPostingRepository = jobPostingRepository;
     }
 
-    private String resolveUsername(Principal principal, HttpSession session) {
-        if (principal != null && principal.getName() != null && !principal.getName().isBlank()) {
-            return principal.getName();
-        }
-        if (session != null && session.getAttribute("username") != null) {
-            return (String) session.getAttribute("username");
-        }
-        return "tolu";
-    }
-
     /**
      * Renders the candidate dashboard with overview metrics, saved application kits,
      * profile summary, and quick navigation links.
      *
      * @param model Spring MVC model
      * @param principal Current user principal
-     * @param session Current HTTP session
      * @return Template view name "dashboard"
      */
     @GetMapping("/dashboard")
-    public String showDashboard(Model model, Principal principal, HttpSession session) {
-        String username = resolveUsername(principal, session);
+    public String showDashboard(Model model, Principal principal) {
+        String username = principal.getName();
         MasterProfile profile = profileService.getOrCreateProfile(username);
         List<ApplicationKit> kits = tailoringService.getKitsForUser(profile.getUser().getId());
 

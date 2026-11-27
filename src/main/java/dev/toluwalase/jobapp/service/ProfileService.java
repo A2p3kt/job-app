@@ -190,6 +190,9 @@ public class ProfileService {
         MasterProfile profile = profileRepository.findById(profileId)
                 .orElseThrow(() -> new IllegalArgumentException("MasterProfile not found with ID: " + profileId));
 
+        // Never trust a client-supplied id: a non-null id would make save() merge over
+        // (and re-parent) an existing item that may belong to another user.
+        item.setId(null);
         item.setProfile(profile);
         ProfileItem saved = itemRepository.save(item);
         log.info("Added {} item '{}' (ID: {}) to MasterProfile (ID: {})",

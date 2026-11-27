@@ -43,12 +43,14 @@
                 </span>
                 <div class="flex items-center space-x-2 bg-slate-100 py-1.5 px-3 rounded-full text-xs font-medium text-slate-700">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span th:text="${user != null ? user.username : 'demo-user'}">tolu</span>
+                    <span th:text="${currentUsername}">username</span>
                 </div>
-                <a th:if="${session.username != null}" href="/signout" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded transition-colors duration-150">
-                    Sign Out
-                </a>
-                <div th:unless="${session.username != null}" class="hidden sm:flex items-center space-x-1.5">
+                <form th:if="${currentUsername != null}" th:action="@{/signout}" method="post" class="inline">
+                    <button type="submit" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded transition-colors duration-150">
+                        Sign Out
+                    </button>
+                </form>
+                <div th:unless="${currentUsername != null}" class="hidden sm:flex items-center space-x-1.5">
                     <a href="/signin" class="text-xs font-medium text-slate-600 hover:text-indigo-600 px-2.5 py-1 rounded-md hover:bg-slate-100 transition">
                         Sign In
                     </a>

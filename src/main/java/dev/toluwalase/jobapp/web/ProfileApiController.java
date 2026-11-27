@@ -37,10 +37,6 @@ public class ProfileApiController {
         this.profileService = profileService;
     }
 
-    private String resolveUsername(Principal principal) {
-        return (principal != null) ? principal.getName() : "tolu";
-    }
-
     /**
      * Retrieves the candidate's MasterProfile for the authenticated user.
      *
@@ -49,7 +45,7 @@ public class ProfileApiController {
      */
     @GetMapping
     public ResponseEntity<MasterProfile> getProfile(Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         log.info("API request to fetch MasterProfile for user '{}'", username);
         MasterProfile profile = profileService.getOrCreateProfile(username);
         return ResponseEntity.ok(profile);
@@ -64,7 +60,7 @@ public class ProfileApiController {
      */
     @PutMapping
     public ResponseEntity<MasterProfile> updateProfile(@RequestBody MasterProfile updatedProfile, Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         log.info("API request to update MasterProfile for user '{}'", username);
         MasterProfile existing = profileService.getOrCreateProfile(username);
         MasterProfile saved = profileService.updateProfile(existing.getId(), updatedProfile);
@@ -79,7 +75,7 @@ public class ProfileApiController {
      */
     @GetMapping("/items")
     public ResponseEntity<List<ProfileItem>> getProfileItems(Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         MasterProfile profile = profileService.getOrCreateProfile(username);
         return ResponseEntity.ok(profileService.getAllItems(profile.getId()));
     }
@@ -93,7 +89,7 @@ public class ProfileApiController {
      */
     @PostMapping("/items")
     public ResponseEntity<ProfileItem> addProfileItem(@Valid @RequestBody ProfileItem item, Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         MasterProfile profile = profileService.getOrCreateProfile(username);
         ProfileItem saved = profileService.addProfileItem(profile.getId(), item);
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
@@ -108,7 +104,7 @@ public class ProfileApiController {
      */
     @DeleteMapping("/items/{itemId}")
     public ResponseEntity<Void> deleteProfileItem(@PathVariable Long itemId, Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         MasterProfile profile = profileService.getOrCreateProfile(username);
         profileService.deleteProfileItem(profile.getId(), itemId);
         return ResponseEntity.noContent().build();

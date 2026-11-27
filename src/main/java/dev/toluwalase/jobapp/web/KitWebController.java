@@ -23,7 +23,6 @@ import dev.toluwalase.jobapp.domain.MasterProfile;
 import dev.toluwalase.jobapp.service.PdfExportService;
 import dev.toluwalase.jobapp.service.ProfileService;
 import dev.toluwalase.jobapp.service.TailoringService;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * Controller handling user interactions for the AI Application Kit workspace.
@@ -50,42 +49,30 @@ public class KitWebController {
         this.profileService = profileService;
     }
 
+    private Long currentUserId(Principal principal) {
+        return profileService.getOrCreateProfile(principal.getName()).getUser().getId();
+    }
+
+    private ApplicationKit ownedKitOr404(Long kitId, Principal principal) {
+        // A kit owned by someone else is reported as "not found" so IDs can't be probed.
+        return tailoringService.getKitForUser(kitId, currentUserId(principal))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application kit not found: " + kitId));
+    }
+
     /**
-     * Generates or resumes an ApplicationKit for the authenticated user and specified job.
-     * Accessible via both GET (from job board links) and POST.
+     * Generates or resumes an ApplicationKit for the signed-in user and the given job.
+     * POST-only: generation spends AI quota, so it must be CSRF-protected.
      *
      * @param jobId Target JobPosting ID
      * @param principal Current user principal
      * @param redirectAttributes Flash attributes for error notices
      * @return Redirect to the split-screen kit editor
      */
-    private String resolveUsername(Principal principal, HttpSession session) {
-        if (principal != null && principal.getName() != null && !principal.getName().isBlank()) {
-            return principal.getName();
-        }
-        if (session != null && session.getAttribute("username") != null) {
-            return (String) session.getAttribute("username");
-        }
-        return "tolu";
-    }
-
-    @GetMapping("/generate/{jobId}")
-    public String generateKitGet(@PathVariable Long jobId,
-                                Principal principal,
-                                HttpSession session,
-                                RedirectAttributes redirectAttributes) {
-        return processKitGeneration(jobId, resolveUsername(principal, session), redirectAttributes);
-    }
-
     @PostMapping("/generate/{jobId}")
-    public String generateKitPost(@PathVariable Long jobId,
-                                 Principal principal,
-                                 HttpSession session,
-                                 RedirectAttributes redirectAttributes) {
-        return processKitGeneration(jobId, resolveUsername(principal, session), redirectAttributes);
-    }
-
-    private String processKitGeneration(Long jobId, String username, RedirectAttributes redirectAttributes) {
+    public String generateKit(@PathVariable Long jobId,
+                              Principal principal,
+                              RedirectAttributes redirectAttributes) {
+        String username = principal.getName();
         try {
             MasterProfile profile = profileService.getOrCreateProfile(username);
             ApplicationKit kit = tailoringService.generateOrGetKit(profile.getUser().getId(), jobId);
@@ -105,12 +92,12 @@ public class KitWebController {
      *
      * @param kitId Primary key of the ApplicationKit
      * @param model Spring MVC model
+     * @param principal Current user principal
      * @return View template name "kit-editor"
      */
     @GetMapping("/{kitId}/edit")
-    public String editKit(@PathVariable Long kitId, Model model) {
-        ApplicationKit kit = tailoringService.getKitById(kitId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application kit not found: " + kitId));
+    public String editKit(@PathVariable Long kitId, Model model, Principal principal) {
+        ApplicationKit kit = ownedKitOr404(kitId, principal);
 
         model.addAttribute("kit", kit);
         model.addAttribute("job", kit.getJobPosting());
@@ -127,6 +114,7 @@ public class KitWebController {
      * @param kitId Primary key of the ApplicationKit
      * @param tailoredCvContent Edited CV text/markdown
      * @param tailoredCoverLetterContent Edited Cover Letter text
+     * @param principal Current user principal
      * @param redirectAttributes Flash feedback message
      * @return Redirect back to editor
      */
@@ -134,17 +122,14 @@ public class KitWebController {
     public String saveKit(@PathVariable Long kitId,
                           @RequestParam("tailoredCvContent") String tailoredCvContent,
                           @RequestParam("tailoredCoverLetterContent") String tailoredCoverLetterContent,
+                          Principal principal,
                           RedirectAttributes redirectAttributes) {
-        try {
-            tailoringService.updateKit(kitId, tailoredCvContent, tailoredCoverLetterContent);
-            redirectAttributes.addFlashAttribute("successMessage",
-                    "Application kit saved successfully! Your tailored documents are updated.");
-        } catch (Exception ex) {
-            log.error("Failed to update ApplicationKit (ID: {}): {}", kitId, ex.getMessage(), ex);
-            redirectAttributes.addFlashAttribute("errorMessage",
-                    "Failed to save changes: " + ex.getMessage());
+        if (tailoringService.updateKit(kitId, currentUserId(principal), tailoredCvContent, tailoredCoverLetterContent)
+                .isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Application kit not found: " + kitId);
         }
-
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Application kit saved successfully! Your tailored documents are updated.");
         return "redirect:/kits/" + kitId + "/edit";
     }
 
@@ -152,41 +137,32 @@ public class KitWebController {
      * Generates and downloads the customized CV as a formatted PDF.
      *
      * @param kitId Primary key of the ApplicationKit
+     * @param principal Current user principal
      * @return Streaming PDF response
      */
     @GetMapping("/{kitId}/pdf/cv")
-    public ResponseEntity<byte[]> downloadCvPdf(@PathVariable Long kitId) {
-        ApplicationKit kit = tailoringService.getKitById(kitId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application kit not found: " + kitId));
-
-        byte[] pdfBytes = pdfExportService.generateCvPdf(kit);
-        String safeTitle = sanitizeFilename(kit.getJobPosting().getTitle());
-        String filename = "CV-" + safeTitle + ".pdf";
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-                .contentType(MediaType.APPLICATION_PDF)
-                .contentLength(pdfBytes.length)
-                .body(pdfBytes);
+    public ResponseEntity<byte[]> downloadCvPdf(@PathVariable Long kitId, Principal principal) {
+        ApplicationKit kit = ownedKitOr404(kitId, principal);
+        return pdfResponse(pdfExportService.generateCvPdf(kit), "CV-" + sanitizeFilename(kit.getJobPosting().getTitle()));
     }
 
     /**
      * Generates and downloads the customized Cover Letter as a formatted PDF.
      *
      * @param kitId Primary key of the ApplicationKit
+     * @param principal Current user principal
      * @return Streaming PDF response
      */
     @GetMapping("/{kitId}/pdf/cover-letter")
-    public ResponseEntity<byte[]> downloadCoverLetterPdf(@PathVariable Long kitId) {
-        ApplicationKit kit = tailoringService.getKitById(kitId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application kit not found: " + kitId));
+    public ResponseEntity<byte[]> downloadCoverLetterPdf(@PathVariable Long kitId, Principal principal) {
+        ApplicationKit kit = ownedKitOr404(kitId, principal);
+        return pdfResponse(pdfExportService.generateCoverLetterPdf(kit),
+                "CoverLetter-" + sanitizeFilename(kit.getJobPosting().getTitle()));
+    }
 
-        byte[] pdfBytes = pdfExportService.generateCoverLetterPdf(kit);
-        String safeTitle = sanitizeFilename(kit.getJobPosting().getTitle());
-        String filename = "CoverLetter-" + safeTitle + ".pdf";
-
+    private ResponseEntity<byte[]> pdfResponse(byte[] pdfBytes, String baseName) {
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + baseName + ".pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(pdfBytes.length)
                 .body(pdfBytes);

@@ -62,7 +62,9 @@ public class JobApiControllerTest {
                 profileService,
                 jobScraperService
         );
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .defaultRequest(get("/").principal(() -> "tolu"))
+                .build();
 
         AppUser user = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");
         testProfile = new MasterProfile(user, JobCategory.TECHNOLOGY, "Tolu", "123", "Dev", "Summary", "Java", "Helsinki", "Dev");

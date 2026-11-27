@@ -73,6 +73,7 @@ public class JobWebControllerTest {
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setViewResolvers(viewResolver)
+                .defaultRequest(get("/").principal(() -> "tolu"))
                 .build();
 
         AppUser user = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");

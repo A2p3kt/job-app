@@ -175,31 +175,31 @@ public class TailoringService {
     }
 
     /**
-     * Updates editable CV and Cover Letter text fields for a saved application kit.
+     * Updates editable CV and Cover Letter text fields for a kit owned by the given user.
      *
      * @param kitId              Primary key of the ApplicationKit
+     * @param userId             Primary key of the AppUser who must own the kit
      * @param cvContent          Updated CV markdown/text
      * @param coverLetterContent Updated Cover Letter text
-     * @return Updated ApplicationKit
+     * @return The updated kit, or empty if no such kit belongs to the user
      */
-    public ApplicationKit updateKit(Long kitId, String cvContent, String coverLetterContent) {
-        ApplicationKit kit = kitRepository.findById(kitId)
-                .orElseThrow(() -> new IllegalArgumentException("ApplicationKit not found with ID: " + kitId));
-
-        kit.setTailoredCvContent(cvContent);
-        kit.setTailoredCoverLetterContent(coverLetterContent);
-        kit.setUpdatedAt(LocalDateTime.now());
-
-        log.info("Updated draft content for ApplicationKit (ID: {})", kitId);
-        return kitRepository.save(kit);
+    public Optional<ApplicationKit> updateKit(Long kitId, Long userId, String cvContent, String coverLetterContent) {
+        return kitRepository.findByIdAndUserId(kitId, userId).map(kit -> {
+            kit.setTailoredCvContent(cvContent);
+            kit.setTailoredCoverLetterContent(coverLetterContent);
+            kit.setUpdatedAt(LocalDateTime.now());
+            log.info("Updated draft content for ApplicationKit (ID: {})", kitId);
+            return kitRepository.save(kit);
+        });
     }
 
     /**
-     * Retrieves an ApplicationKit by primary key.
+     * Retrieves an ApplicationKit by primary key, only if it belongs to the given user.
+     * There is deliberately no unscoped lookup: every caller must name the owner.
      */
     @Transactional(readOnly = true)
-    public Optional<ApplicationKit> getKitById(Long kitId) {
-        return kitRepository.findById(kitId);
+    public Optional<ApplicationKit> getKitForUser(Long kitId, Long userId) {
+        return kitRepository.findByIdAndUserId(kitId, userId);
     }
 
     /**

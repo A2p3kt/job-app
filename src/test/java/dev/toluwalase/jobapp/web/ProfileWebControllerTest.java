@@ -1,5 +1,6 @@
 package dev.toluwalase.jobapp.web;
 
+import java.security.Principal;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -21,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
@@ -42,6 +42,8 @@ public class ProfileWebControllerTest {
 
     @Mock
     private ProfileService profileService;
+
+    private static final Principal TOLU = () -> "tolu";
 
     private MockMvc mockMvc;
     private MasterProfile testProfile;
@@ -82,12 +84,9 @@ public class ProfileWebControllerTest {
     }
 
     @Test
-    @DisplayName("GET / redirects to /dashboard when authenticated in session")
+    @DisplayName("GET / redirects to /dashboard when authenticated")
     void testIndexRedirectsToDashboardWhenAuthenticated() throws Exception {
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("username", "tolu");
-
-        mockMvc.perform(get("/").session(session))
+        mockMvc.perform(get("/").principal(TOLU))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard"));
     }
@@ -101,7 +100,7 @@ public class ProfileWebControllerTest {
         when(profileService.getItemsByType(10L, ProfileItemType.CERTIFICATION)).thenReturn(List.of());
         when(profileService.getItemsByType(10L, ProfileItemType.PROJECT)).thenReturn(List.of());
 
-        mockMvc.perform(get("/profile"))
+        mockMvc.perform(get("/profile").principal(TOLU))
                 .andExpect(status().isOk())
                 .andExpect(view().name("profile"))
                 .andExpect(model().attributeExists("profile", "categories", "itemTypes", "newItem",
@@ -109,10 +108,13 @@ public class ProfileWebControllerTest {
     }
 
     @Test
-    @DisplayName("POST /profile/update updates profile and redirects with flash message")
+    @DisplayName("POST /profile/update updates the signed-in user's own profile, ignoring the submitted id")
     void testUpdateProfileSuccess() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+
         mockMvc.perform(post("/profile/update")
-                        .param("id", "10")
+                        .principal(TOLU)
+                        .param("id", "999") // someone else's profile id: must be ignored
                         .param("fullName", "Toluwalase Ayoola")
                         .param("specialization", "TECHNOLOGY")
                         .param("headline", "Dev")
@@ -130,7 +132,10 @@ public class ProfileWebControllerTest {
     @Test
     @DisplayName("POST /profile/update with action=dashboard redirects to /dashboard")
     void testUpdateProfileAndRedirectDashboard() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+
         mockMvc.perform(post("/profile/update")
+                        .principal(TOLU)
                         .param("id", "10")
                         .param("fullName", "Toluwalase Ayoola")
                         .param("specialization", "TECHNOLOGY")
@@ -153,6 +158,7 @@ public class ProfileWebControllerTest {
         when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
 
         mockMvc.perform(post("/profile/update")
+                        .principal(TOLU)
                         .param("id", "10")
                         .param("fullName", "") // Invalid: @NotBlank
                         .param("specialization", "TECHNOLOGY"))
@@ -164,8 +170,10 @@ public class ProfileWebControllerTest {
     @Test
     @DisplayName("POST /profile/items/add attaches item and redirects with success flash")
     void testAddProfileItemSuccess() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+
         mockMvc.perform(post("/profile/items/add")
-                        .param("profileId", "10")
+                        .principal(TOLU)
                         .param("type", "EXPERIENCE")
                         .param("title", "Software Engineer")
                         .param("organization", "Acme")
@@ -184,7 +192,7 @@ public class ProfileWebControllerTest {
     @DisplayName("POST /profile/items/add redirects with error flash on validation failure")
     void testAddProfileItemValidationFailure() throws Exception {
         mockMvc.perform(post("/profile/items/add")
-                        .param("profileId", "10")
+                        .principal(TOLU)
                         .param("title", "")) // Invalid: missing type and blank title
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/profile"))
@@ -194,8 +202,10 @@ public class ProfileWebControllerTest {
     @Test
     @DisplayName("POST /profile/items/{id}/delete deletes item and redirects")
     void testDeleteProfileItemSuccess() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+
         mockMvc.perform(post("/profile/items/55/delete")
-                        .param("profileId", "10"))
+                        .principal(TOLU))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/profile"))
                 .andExpect(flash().attributeExists("successMessage"));
@@ -208,9 +218,10 @@ public class ProfileWebControllerTest {
     void testDeleteProfileItemThrowsException() throws Exception {
         doThrow(new IllegalArgumentException("Item does not belong to profile"))
                 .when(profileService).deleteProfileItem(10L, 99L);
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
 
         mockMvc.perform(post("/profile/items/99/delete")
-                        .param("profileId", "10"))
+                        .principal(TOLU))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/profile"))
                 .andExpect(flash().attributeExists("errorMessage"));

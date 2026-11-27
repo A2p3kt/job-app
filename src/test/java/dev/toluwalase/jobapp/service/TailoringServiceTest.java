@@ -270,17 +270,27 @@ public class TailoringServiceTest {
         );
         existingKit.setId(777L);
 
-        when(kitRepository.findById(777L)).thenReturn(Optional.of(existingKit));
+        when(kitRepository.findByIdAndUserId(777L, 1L)).thenReturn(Optional.of(existingKit));
         when(kitRepository.save(any(ApplicationKit.class))).thenAnswer(invocation -> {
             return invocation.getArgument(0);
         });
 
-        ApplicationKit updated = tailoringService.updateKit(777L, "Customized CV Content", "Customized Letter Content");
+        ApplicationKit updated = tailoringService.updateKit(777L, 1L, "Customized CV Content", "Customized Letter Content")
+                .orElseThrow();
 
         assertNotNull(updated);
         assertEquals("Customized CV Content", updated.getTailoredCvContent());
         assertEquals("Customized Letter Content", updated.getTailoredCoverLetterContent());
         verify(kitRepository).save(existingKit);
+    }
+
+    @Test
+    @DisplayName("updateKit leaves kits owned by other users untouched")
+    void testUpdateKitNotOwned() {
+        when(kitRepository.findByIdAndUserId(777L, 2L)).thenReturn(Optional.empty());
+
+        assertTrue(tailoringService.updateKit(777L, 2L, "Hijacked CV", "Hijacked Letter").isEmpty());
+        verify(kitRepository, never()).save(any(ApplicationKit.class));
     }
 
     @Test

@@ -43,12 +43,14 @@
                 </span>
                 <div class="flex items-center space-x-2 bg-slate-100 py-1.5 px-3 rounded-full text-xs font-medium text-slate-700">
                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span th:text="${profile.user != null ? profile.user.username : 'demo-user'}">tolu</span>
+                    <span th:text="${currentUsername}">username</span>
                 </div>
-                <a th:if="${session.username != null}" href="/signout" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded transition-colors duration-150">
-                    Sign Out
-                </a>
-                <div th:unless="${session.username != null}" class="hidden sm:flex items-center space-x-1.5">
+                <form th:if="${currentUsername != null}" th:action="@{/signout}" method="post" class="inline">
+                    <button type="submit" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded transition-colors duration-150">
+                        Sign Out
+                    </button>
+                </form>
+                <div th:unless="${currentUsername != null}" class="hidden sm:flex items-center space-x-1.5">
                     <a href="/signin" class="text-xs font-medium text-slate-600 hover:text-indigo-600 px-2.5 py-1 rounded-md hover:bg-slate-100 transition">
                         Sign In
                     </a>
@@ -230,7 +232,6 @@
                                     <p class="text-xs text-slate-400 mt-0.5" th:text="${item.startDate} + ' — ' + ${item.endDate}">Date</p>
                                 </div>
                                 <form th:action="@{/profile/items/{id}/delete(id=${item.id})}" method="post">
-                                    <input type="hidden" name="profileId" th:value="${profile.id}">
                                     <button type="submit" onclick="return confirm('Delete this experience item?')" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                     </button>
@@ -267,7 +268,6 @@
                                     <p class="text-xs text-slate-400 mt-0.5" th:text="${item.startDate} + ' — ' + ${item.endDate}">Date</p>
                                 </div>
                                 <form th:action="@{/profile/items/{id}/delete(id=${item.id})}" method="post">
-                                    <input type="hidden" name="profileId" th:value="${profile.id}">
                                     <button type="submit" onclick="return confirm('Delete this education item?')" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                     </button>
@@ -304,7 +304,6 @@
                                     <p class="text-xs text-slate-400 mt-0.5" th:text="${item.startDate} + ' — ' + ${item.endDate}">Date</p>
                                 </div>
                                 <form th:action="@{/profile/items/{id}/delete(id=${item.id})}" method="post">
-                                    <input type="hidden" name="profileId" th:value="${profile.id}">
                                     <button type="submit" onclick="return confirm('Delete this project?')" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                     </button>
@@ -341,7 +340,6 @@
                                     <p class="text-xs text-slate-400 mt-0.5" th:text="${item.startDate} + ' — ' + ${item.endDate}">Date</p>
                                 </div>
                                 <form th:action="@{/profile/items/{id}/delete(id=${item.id})}" method="post">
-                                    <input type="hidden" name="profileId" th:value="${profile.id}">
                                     <button type="submit" onclick="return confirm('Delete this certification?')" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                     </button>
@@ -365,7 +363,6 @@
             </div>
 
             <form th:action="@{/profile/items/add}" th:object="${newItem}" method="post" class="space-y-4">
-                <input type="hidden" name="profileId" th:value="${profile.id}">
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Item Category *</label>

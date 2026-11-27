@@ -28,5 +28,10 @@ public interface ApplicationKitRepository extends CrudRepository<ApplicationKit,
      * @return Optional containing the ApplicationKit if found
      */
     Optional<ApplicationKit> findByUserIdAndJobPostingId(Long userId, Long jobPostingId);
+
+    /**
+     * Ownership-scoped lookup: returns the kit only if it belongs to the given user.
+     */
+    Optional<ApplicationKit> findByIdAndUserId(Long id, Long userId);
 }
 

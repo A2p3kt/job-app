@@ -43,12 +43,14 @@
                 </span>
                 <div class="flex items-center space-x-2 bg-slate-100 py-1.5 px-3 rounded-full text-xs font-medium text-slate-700">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span th:text="${profile.user != null ? profile.user.username : 'tolu'}">tolu</span>
+                    <span th:text="${currentUsername}">username</span>
                 </div>
-                <a th:if="${session.username != null}" href="/signout" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded transition-colors duration-150">
-                    Sign Out
-                </a>
-                <div th:unless="${session.username != null}" class="hidden sm:flex items-center space-x-1.5">
+                <form th:if="${currentUsername != null}" th:action="@{/signout}" method="post" class="inline">
+                    <button type="submit" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded transition-colors duration-150">
+                        Sign Out
+                    </button>
+                </form>
+                <div th:unless="${currentUsername != null}" class="hidden sm:flex items-center space-x-1.5">
                     <a href="/signin" class="text-xs font-medium text-slate-600 hover:text-indigo-600 px-2.5 py-1 rounded-md hover:bg-slate-100 transition">
                         Sign In
                     </a>
@@ -100,7 +102,7 @@
             </div>
 
             <div class="flex items-center space-x-3">
-                <form method="post" th:action="@{/jobs/scrape}">
+                <form th:if="${isAdmin}" method="post" th:action="@{/jobs/scrape}">
                     <button type="submit" class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                         Fetch Latest Jobs Now
@@ -151,7 +153,7 @@
                 There are no indexed job listings matching this specific industry category yet. Click the button below to fetch live postings from our public API feeds.
             </p>
             <div class="mt-6 flex justify-center space-x-3">
-                <form method="post" th:action="@{/jobs/scrape}">
+                <form th:if="${isAdmin}" method="post" th:action="@{/jobs/scrape}">
                     <button type="submit" class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 shadow-sm transition">
                         Run Live Market Scrape
                     </button>
@@ -291,11 +293,13 @@
                         </a>
 
                         <!-- Primary Milestone 5 Action Trigger -->
-                        <a th:href="@{'/kits/generate/' + ${match.job.id}}"
+                        <form th:action="@{'/kits/generate/' + ${match.job.id}}" method="post" class="inline">
+                        <button type="submit"
                            class="inline-flex items-center px-3.5 py-1.5 border border-transparent rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
                             <svg class="w-3.5 h-3.5 mr-1.5 text-indigo-200" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
                             Generate Application Kit
-                        </a>
+                        </button>
+                        </form>
                     </div>
                 </div>
 

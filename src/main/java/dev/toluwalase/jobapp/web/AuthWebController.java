@@ -1,9 +1,17 @@
 package dev.toluwalase.jobapp.web;
 
-import java.util.Optional;
+import java.security.Principal;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,82 +23,73 @@ import dev.toluwalase.jobapp.domain.AppUser;
 import dev.toluwalase.jobapp.domain.AppUserRepository;
 import dev.toluwalase.jobapp.domain.JobCategory;
 import dev.toluwalase.jobapp.service.ProfileService;
-import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Controller handling user authentication workflows:
- * Sign In, Sign Up (registration with industry specialization), and Sign Out.
- * Stores authenticated user identity in the HTTP session.
+ * Sign-in page rendering and account registration.
+ * <p>
+ * Credential checking for {@code POST /signin} and sign-out via {@code POST /signout}
+ * are handled by Spring Security (see {@code SecurityConfig}); this controller renders
+ * the pages and, after registration, signs the new user in programmatically.
  */
 @Controller
 public class AuthWebController {
 
     private static final Logger log = LoggerFactory.getLogger(AuthWebController.class);
 
+    static final int MIN_PASSWORD_LENGTH = 8;
+
     private final AppUserRepository userRepository;
     private final ProfileService profileService;
+    private final PasswordEncoder passwordEncoder;
+    private final UserDetailsService userDetailsService;
+    private final SecurityContextRepository securityContextRepository;
+    private final boolean demoAccountEnabled;
 
-    public AuthWebController(AppUserRepository userRepository, ProfileService profileService) {
+    public AuthWebController(AppUserRepository userRepository,
+                             ProfileService profileService,
+                             PasswordEncoder passwordEncoder,
+                             UserDetailsService userDetailsService,
+                             SecurityContextRepository securityContextRepository,
+                             @Value("${app.demo-data.enabled:false}") boolean demoAccountEnabled) {
         this.userRepository = userRepository;
         this.profileService = profileService;
+        this.passwordEncoder = passwordEncoder;
+        this.userDetailsService = userDetailsService;
+        this.securityContextRepository = securityContextRepository;
+        this.demoAccountEnabled = demoAccountEnabled;
     }
 
     /**
-     * Renders the Sign In page.
-     * Redirects to /dashboard if user is already authenticated.
+     * Renders the Sign In page. Redirects to /dashboard if already signed in.
+     * Spring Security redirects here with {@code ?error} after a failed attempt
+     * and with {@code ?logout} after signing out.
      */
     @GetMapping({"/signin", "/login"})
-    public String showSignIn(Model model, HttpSession session) {
-        if (session != null && session.getAttribute("username") != null) {
+    public String showSignIn(@RequestParam(value = "error", required = false) String error,
+                             @RequestParam(value = "logout", required = false) String logout,
+                             Principal principal,
+                             Model model) {
+        if (principal != null) {
             return "redirect:/dashboard";
         }
-        return "signin";
-    }
-
-    /**
-     * Authenticates candidate credentials using PBKDF2 salted hash verification.
-     */
-    @PostMapping({"/signin", "/login"})
-    public String processSignIn(@RequestParam("username") String username,
-                                @RequestParam("password") String password,
-                                HttpSession session,
-                                RedirectAttributes redirectAttributes,
-                                Model model) {
-        if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            model.addAttribute("errorMessage", "Please provide both username/email and password.");
-            model.addAttribute("username", username);
-            return "signin";
-        }
-
-        String identifier = username.trim();
-        Optional<AppUser> userOpt = userRepository.findByUsername(identifier);
-        if (userOpt.isEmpty()) {
-            userOpt = userRepository.findByEmail(identifier);
-        }
-
-        if (userOpt.isEmpty() || !SecurityConfig.verifyPassword(password, userOpt.get().getPasswordHash())) {
-            log.warn("Failed sign-in attempt for identifier '{}'", identifier);
+        if (error != null) {
             model.addAttribute("errorMessage", "Invalid username or password. Please try again.");
-            model.addAttribute("username", identifier);
-            return "signin";
         }
-
-        AppUser user = userOpt.get();
-        session.setAttribute("username", user.getUsername());
-        session.setAttribute("currentUser", user);
-
-        log.info("User '{}' signed in successfully.", user.getUsername());
-        redirectAttributes.addFlashAttribute("successMessage",
-                "Welcome back, " + user.getUsername() + "!");
-        return "redirect:/dashboard";
+        if (logout != null) {
+            model.addAttribute("successMessage", "You have been signed out successfully.");
+        }
+        model.addAttribute("demoAccountEnabled", demoAccountEnabled);
+        return "signin";
     }
 
     /**
      * Renders the Sign Up registration page with industry specialization selection.
      */
     @GetMapping({"/signup", "/register"})
-    public String showSignUp(Model model, HttpSession session) {
-        if (session != null && session.getAttribute("username") != null) {
+    public String showSignUp(Principal principal, Model model) {
+        if (principal != null) {
             return "redirect:/dashboard";
         }
         model.addAttribute("categories", JobCategory.values());
@@ -98,7 +97,8 @@ public class AuthWebController {
     }
 
     /**
-     * Registers a new AppUser along with their initial MasterProfile and chosen specialization.
+     * Registers a new AppUser along with their initial MasterProfile and chosen
+     * specialization, then signs them in.
      */
     @PostMapping({"/signup", "/register"})
     public String processSignUp(@RequestParam("username") String username,
@@ -106,33 +106,32 @@ public class AuthWebController {
                                 @RequestParam("password") String password,
                                 @RequestParam("confirmPassword") String confirmPassword,
                                 @RequestParam(value = "specialization", required = false) JobCategory specialization,
-                                HttpSession session,
+                                HttpServletRequest request,
+                                HttpServletResponse response,
                                 RedirectAttributes redirectAttributes,
                                 Model model) {
         model.addAttribute("categories", JobCategory.values());
 
-        // Validate username
-        if (username == null || username.trim().length() < 3) {
-            model.addAttribute("errorMessage", "Username must be at least 3 characters long.");
+        // Usernames may not contain '@' so they can never collide with the email sign-in path.
+        if (username == null || username.trim().length() < 3 || username.contains("@")) {
+            model.addAttribute("errorMessage", "Username must be at least 3 characters long and cannot contain '@'.");
             populateForm(model, username, email, specialization);
             return "signup";
         }
 
-        // Validate email
         if (email == null || email.isBlank() || !email.contains("@") || !email.contains(".")) {
             model.addAttribute("errorMessage", "Please provide a valid email address.");
             populateForm(model, username, email, specialization);
             return "signup";
         }
 
-        // Validate password
-        if (password == null || password.length() < 6) {
-            model.addAttribute("errorMessage", "Password must be at least 6 characters long.");
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            model.addAttribute("errorMessage",
+                    "Password must be at least " + MIN_PASSWORD_LENGTH + " characters long.");
             populateForm(model, username, email, specialization);
             return "signup";
         }
 
-        // Validate password confirmation
         if (!password.equals(confirmPassword)) {
             model.addAttribute("errorMessage", "Passwords do not match. Please re-enter.");
             populateForm(model, username, email, specialization);
@@ -142,7 +141,6 @@ public class AuthWebController {
         String cleanUsername = username.trim();
         String cleanEmail = email.trim().toLowerCase();
 
-        // Check uniqueness
         if (userRepository.existsByUsername(cleanUsername)) {
             model.addAttribute("errorMessage", "Username '" + cleanUsername + "' is already taken. Please pick another.");
             populateForm(model, username, email, specialization);
@@ -156,29 +154,29 @@ public class AuthWebController {
         }
 
         JobCategory category = (specialization != null) ? specialization : JobCategory.TECHNOLOGY;
-        String passwordHash = SecurityConfig.hashPassword(password);
+        AppUser createdUser = profileService.createUserWithProfile(
+                cleanUsername, cleanEmail, passwordEncoder.encode(password), category);
 
-        AppUser createdUser = profileService.createUserWithProfile(cleanUsername, cleanEmail, passwordHash, category);
-
-        session.setAttribute("username", createdUser.getUsername());
-        session.setAttribute("currentUser", createdUser);
+        signIn(createdUser.getUsername(), request, response);
 
         log.info("New candidate registered: username='{}', category='{}'", cleanUsername, category);
         redirectAttributes.addFlashAttribute("successMessage",
-                "Account created successfully! Welcome to JobApp, " + createdUser.getUsername() + ". Please fill in your CV details below to start tailoring applications.");
+                "Account created successfully! Welcome to JobApp, " + createdUser.getUsername()
+                        + ". Please fill in your CV details below to start tailoring applications.");
         return "redirect:/profile?onboarding=true";
     }
 
-    /**
-     * Signs out the current user by invalidating the HTTP session.
-     */
-    @GetMapping({"/signout", "/logout"})
-    public String signOut(HttpSession session, RedirectAttributes redirectAttributes) {
-        if (session != null) {
-            session.invalidate();
+    private void signIn(String username, HttpServletRequest request, HttpServletResponse response) {
+        UserDetails details = userDetailsService.loadUserByUsername(username);
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                details, null, details.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        // Rotate the session ID on privilege change to prevent session fixation.
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
         }
-        redirectAttributes.addFlashAttribute("successMessage", "You have been signed out successfully.");
-        return "redirect:/signin";
+        securityContextRepository.saveContext(context, request, response);
     }
 
     private void populateForm(Model model, String username, String email, JobCategory specialization) {

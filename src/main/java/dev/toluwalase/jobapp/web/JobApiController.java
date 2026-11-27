@@ -48,10 +48,6 @@ public class JobApiController {
         this.jobScraperService = jobScraperService;
     }
 
-    private String resolveUsername(Principal principal) {
-        return (principal != null) ? principal.getName() : "tolu";
-    }
-
     /**
      * Retrieves ranked job recommendations evaluated against the candidate's MasterProfile.
      *
@@ -63,7 +59,7 @@ public class JobApiController {
     public ResponseEntity<List<JobMatchDto>> getRecommendations(
             @RequestParam(required = false) JobCategory category,
             Principal principal) {
-        String username = resolveUsername(principal);
+        String username = principal.getName();
         MasterProfile profile = profileService.getOrCreateProfile(username);
         JobCategory filter = (category != null) ? category : profile.getSpecialization();
         List<JobMatchDto> matches = matchingEngineService.rankJobsForCategory(profile, filter);

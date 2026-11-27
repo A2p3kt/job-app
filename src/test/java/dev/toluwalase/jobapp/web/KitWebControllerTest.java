@@ -1,6 +1,7 @@
 package dev.toluwalase.jobapp.web;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -69,6 +70,7 @@ public class KitWebControllerTest {
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setViewResolvers(viewResolver)
+                .defaultRequest(get("/").principal(() -> "tolu"))
                 .build();
 
         testUser = new AppUser("tolu", "tolu@example.com", "hash", "LOCAL", "ROLE_USER");
@@ -114,16 +116,12 @@ public class KitWebControllerTest {
     }
 
     @Test
-    @DisplayName("GET /kits/generate/{jobId} generates kit and redirects to editor")
-    void testGenerateKitGet() throws Exception {
-        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
-        when(tailoringService.generateOrGetKit(1L, 50L)).thenReturn(testKit);
-
+    @DisplayName("GET /kits/generate/{jobId} is rejected: generation spends quota so it must be a CSRF-protected POST")
+    void testGenerateKitGetNotAllowed() throws Exception {
         mockMvc.perform(get("/kits/generate/50"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/kits/500/edit"));
+                .andExpect(status().isMethodNotAllowed());
 
-        verify(tailoringService).generateOrGetKit(1L, 50L);
+        verifyNoInteractions(tailoringService);
     }
 
     @Test
@@ -142,7 +140,8 @@ public class KitWebControllerTest {
     @Test
     @DisplayName("GET /kits/{kitId}/edit renders kit-editor view with bound model attributes")
     void testEditKit() throws Exception {
-        when(tailoringService.getKitById(500L)).thenReturn(Optional.of(testKit));
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(500L, 1L)).thenReturn(Optional.of(testKit));
 
         mockMvc.perform(get("/kits/500/edit"))
                 .andExpect(status().isOk())
@@ -153,9 +152,10 @@ public class KitWebControllerTest {
     }
 
     @Test
-    @DisplayName("GET /kits/{kitId}/edit returns 404 when kit does not exist")
+    @DisplayName("GET /kits/{kitId}/edit returns 404 when the kit doesn't exist or belongs to another user")
     void testEditKitNotFound() throws Exception {
-        when(tailoringService.getKitById(999L)).thenReturn(Optional.empty());
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(999L, 1L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/kits/999/edit"))
                 .andExpect(status().isNotFound());
@@ -164,6 +164,9 @@ public class KitWebControllerTest {
     @Test
     @DisplayName("POST /kits/{kitId}/save updates kit and redirects with flash message")
     void testSaveKit() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.updateKit(500L, 1L, "Updated CV", "Updated Letter")).thenReturn(Optional.of(testKit));
+
         mockMvc.perform(post("/kits/500/save")
                         .param("tailoredCvContent", "Updated CV")
                         .param("tailoredCoverLetterContent", "Updated Letter"))
@@ -171,14 +174,27 @@ public class KitWebControllerTest {
                 .andExpect(redirectedUrl("/kits/500/edit"))
                 .andExpect(flash().attributeExists("successMessage"));
 
-        verify(tailoringService).updateKit(500L, "Updated CV", "Updated Letter");
+        verify(tailoringService).updateKit(500L, 1L, "Updated CV", "Updated Letter");
+    }
+
+    @Test
+    @DisplayName("POST /kits/{kitId}/save returns 404 for a kit the user doesn't own")
+    void testSaveKitNotOwned() throws Exception {
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.updateKit(777L, 1L, "x", "y")).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/kits/777/save")
+                        .param("tailoredCvContent", "x")
+                        .param("tailoredCoverLetterContent", "y"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     @DisplayName("GET /kits/{kitId}/pdf/cv streams downloadable application/pdf with content disposition header")
     void testDownloadCvPdf() throws Exception {
         byte[] dummyPdf = "%PDF-1.4 dummy cv binary stream".getBytes();
-        when(tailoringService.getKitById(500L)).thenReturn(Optional.of(testKit));
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(500L, 1L)).thenReturn(Optional.of(testKit));
         when(pdfExportService.generateCvPdf(testKit)).thenReturn(dummyPdf);
 
         mockMvc.perform(get("/kits/500/pdf/cv"))
@@ -192,7 +208,8 @@ public class KitWebControllerTest {
     @DisplayName("GET /kits/{kitId}/pdf/cover-letter streams downloadable application/pdf with content disposition header")
     void testDownloadCoverLetterPdf() throws Exception {
         byte[] dummyPdf = "%PDF-1.4 dummy letter binary stream".getBytes();
-        when(tailoringService.getKitById(500L)).thenReturn(Optional.of(testKit));
+        when(profileService.getOrCreateProfile("tolu")).thenReturn(testProfile);
+        when(tailoringService.getKitForUser(500L, 1L)).thenReturn(Optional.of(testKit));
         when(pdfExportService.generateCoverLetterPdf(testKit)).thenReturn(dummyPdf);
 
         mockMvc.perform(get("/kits/500/pdf/cover-letter"))
