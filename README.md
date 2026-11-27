@@ -3,7 +3,7 @@
 [![Test and Deploy to Rahti](https://github.com/A2p3kt/job-app/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/A2p3kt/job-app/actions/workflows/ci-cd.yml)
 [![Java](https://img.shields.io/badge/Java-21%2B-orange.svg)](https://openjdk.org/projects/jdk/21/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Tests](https://img.shields.io/badge/Tests-111%20Passing-emerald.svg)](#testing)
+[![Tests](https://img.shields.io/badge/Tests-131%20Passing-emerald.svg)](#testing)
 [![Database](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20H2-blue.svg)](#tech-stack)
 [![Deployment](https://img.shields.io/badge/Deploy-Docker%20%7C%20CSC%20Rahti-2496ed.svg)](#deployment-docker--cicd-pipeline)
 [![UI](https://img.shields.io/badge/UI-Tailwind%20CSS%20%2B%20Thymeleaf-38bdf8.svg)](#tech-stack)
@@ -143,8 +143,11 @@ If the same `TECHNOLOGY` candidate inspects a *Financial Analyst* role (`BUSINES
 ## Core Features
 
 ### 1. Authentication & Smart Root Routing (`AuthWebController`, `SecurityConfig`)
-* **PBKDF2 Password Hashing:** Passwords are stored using `PBKDF2WithHmacSHA256` (`10,000` iterations, `256-bit` derived key, cryptographically secure `16-byte` random salt, and constant-time comparison).
-* **Flexible Login:** Supports sign-in via either **username** or **email** (`/signin` or `/login`) and registration with initial industry selection (`/signup` or `/register`).
+* **Spring Security Session Auth:** Form login at `/signin` (username **or** email), sign-out via `POST /signout`, and registration with initial industry selection at `/signup`. Every route other than the auth pages and `/actuator/health` requires a signed-in user; unauthenticated `/api/**` calls get `401`.
+* **CSRF Protection:** All state-changing requests (forms and `/api/**`) require a CSRF token; Thymeleaf forms include it automatically.
+* **Per-User Ownership:** Kits, profiles and profile items are always resolved through the signed-in user. Another user's kit returns `404` on every web and API route.
+* **Password Hashing:** New passwords use bcrypt (minimum 8 characters). Hashes from v1 (`PBKDF2WithHmacSHA256`, unprefixed `salt:hash`) still verify and are transparently re-hashed with bcrypt on the user's next sign-in.
+* **Admin Role:** Marketplace scrape triggers require `ROLE_ADMIN`. Promote an account with `UPDATE app_users SET role = 'ROLE_ADMIN' WHERE username = '...';`.
 * **Smart Root Redirect (`GET /`):** Authenticated users land directly on `/dashboard`; first-time or signed-out visitors are routed to `/signin`.
 * **Two-Step Onboarding:** Newly registered users are directed to `/profile?onboarding=true` with a guided onboarding banner to populate experience, education, and skills before entering the dashboard.
 
@@ -166,7 +169,7 @@ Aggregates listings from three zero-auth public APIs without requiring commercia
 1. **Deduplication:** Queries `existsByExternalId(...)` before persistence to skip already-indexed openings.
 2. **Sanitization:** Strips HTML tags (`<p>`, `<div>`, `<br/>`, lists, headings), decodes HTML entities (`&amp;`, `&#39;`, quotes, dashes), and normalizes spacing.
 3. **Word-Boundary Tagging:** Extracts domain skills using regex word boundaries (`Java` will not falsely match `JavaScript`).
-4. **Execution Modes:** Runs automatically every hour via `@Scheduled(cron = "0 0 * * * *")` and on-demand via UI (`POST /jobs/scrape`) or REST (`POST /api/v1/jobs/scrape`).
+4. **Execution Modes:** Runs automatically every hour via `@Scheduled(cron = "0 0 * * * *")` and on-demand by admins via UI (`POST /jobs/scrape`) or REST (`POST /api/v1/jobs/scrape`).
 
 ### 4. Dual-Mode AI Tailoring & OpenPDF Export (`TailoringService`, `PdfExportService`)
 
@@ -198,7 +201,10 @@ Aggregates listings from three zero-auth public APIs without requiring commercia
 * **Split-Screen Editor (`kit-editor.html`):** Displays the job description and match rationale alongside editable tabs for CV Markdown and cover letter text.
 * **A4 PDF Export (`PdfExportService`):** Streams styled OpenPDF documents for both ATS-friendly CVs (`/kits/{id}/pdf/cv`) and formal cover letters (`/kits/{id}/pdf/cover-letter`).
 
-### 5. Idempotent Demo Seeding (`JobappApplication`)
+### 5. Idempotent Demo Seeding (`config.DemoDataSeeder`)
+
+Seeding only runs when `app.demo-data.enabled=true`, which is set in the default (dev) configuration and explicitly `false` in the `prod` profile, so production never gets an account with a published password.
+
 On startup, the `CommandLineRunner` checks record counts across all five repositories (`AppUser`, `MasterProfile`, `ProfileItem`, `JobPosting`, `ApplicationKit`).
 * **Fresh / Empty Database:** Seeds the demo account (`tolu` / `password123`), 1 enriched `MasterProfile`, 9 `ProfileItem` records, 7 multi-industry `JobPosting` entries, and 2 pre-built `ApplicationKit` drafts (`96%` `FINALIZED` and `92%` `DRAFT`).
 * **Populated Database (Production / Persistent DB):** Immediately detects existing records, logs the counts, and skips seeding completely so user data is never overwritten or duplicated on restart.
@@ -233,7 +239,9 @@ job-app/
 ├── pom.xml                                 # Spring Boot 4.1.2, Java 21 compile target, OpenPDF, Dotenv, Actuator
 ├── src/main/
 │   ├── java/dev/toluwalase/jobapp/
-│   │   ├── JobappApplication.java          # Bootstrap, RestClient/ObjectMapper beans & idempotent demo seeder
+│   │   ├── JobappApplication.java          # Bootstrap, RestClient/ObjectMapper beans
+│   │   ├── config/DemoDataSeeder.java      # Dev-only demo data (app.demo-data.enabled)
+│   │   ├── security/                       # Spring Security filter chain, user lookup, password encoders
 │   │   ├── domain/                         # Persistence Entities, Repositories & Value Objects (13 classes)
 │   │   │   ├── AppUser.java / AppUserRepository.java
 │   │   │   ├── ApplicationKit.java / ApplicationKitRepository.java
@@ -249,7 +257,7 @@ job-app/
 │   │   │   ├── ProfileService.java         # User account & MasterProfile/ProfileItem lifecycle
 │   │   │   └── TailoringService.java       # Gemini LLM client with deterministic fallback
 │   │   └── web/                            # Thymeleaf MVC, REST APIs & Security Utilities (9 classes)
-│   │       ├── AuthWebController.java      # /signin, /signup, /signout & session handling
+│   │       ├── AuthWebController.java      # Sign-in page, registration & post-signup sign-in
 │   │       ├── DashboardWebController.java # /dashboard overview metrics & saved kits
 │   │       ├── JobWebController.java       # /jobs ranked feed & manual scraper trigger
 │   │       ├── KitWebController.java       # /kits/** editor views & PDF downloads
@@ -257,8 +265,9 @@ job-app/
 │   │       ├── JobApiController.java       # REST endpoints under /api/v1/jobs/**
 │   │       ├── KitApiController.java       # REST endpoints under /api/v1/kits/**
 │   │       ├── ProfileApiController.java   # REST endpoints under /api/v1/profile/**
-│   │       └── SecurityConfig.java         # /api/** CORS policy & PBKDF2 hashing utility
+│   │       └── CurrentUserModelAdvice.java # Exposes currentUsername / isAdmin to templates
 │   └── resources/
+│       ├── db/migration/                   # Flyway migrations (V1 baseline, V2 sessions, V3 kit created_at)
 │       ├── application.properties          # Dev config: H2 in-memory DB, /h2-console & .env import
 │       ├── application-prod.properties     # Prod config: PostgreSQL env vars, H2 console disabled
 │       └── templates/                      # Thymeleaf + Tailwind CSS views
@@ -268,14 +277,14 @@ job-app/
 │           ├── profile.html
 │           ├── signin.html
 │           └── signup.html
-└── src/test/                               # 111 unit, slice & full-context tests mirroring app packages
+└── src/test/                               # 131 unit, slice, full-context & PostgreSQL migration tests
 ```
 
 ---
 
 ## RESTful API Reference (`/api/v1/**`)
 
-Alongside the server-rendered web UI, JobApp provides JSON and binary endpoints under `/api/v1/**` with CORS enabled for `/api/**` (`GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`), plus Spring Boot Actuator health/info endpoints.
+Alongside the server-rendered web UI, JobApp provides JSON and binary endpoints under `/api/v1/**`, plus the Spring Boot Actuator health endpoint. The API uses the same session authentication as the web UI: requests need a signed-in session (otherwise `401`) and, for `POST`/`PUT`/`DELETE`, a CSRF token. Every endpoint operates on the signed-in user's own data; kits owned by someone else return `404`. Token-based auth for non-browser clients is not implemented yet.
 
 ### Profile Endpoints
 | Method | Route | Description |
@@ -291,13 +300,13 @@ Alongside the server-rendered web UI, JobApp provides JSON and binary endpoints 
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/jobs/recommendations` | Ranked `JobMatchDto` recommendations sorted by match score (optional `?category=`) |
 | `GET` | `/api/v1/jobs/{id}` | Retrieve a single `JobPosting` by primary ID |
-| `POST` | `/api/v1/jobs/scrape` | Trigger on-demand ingestion across JobTech, Remotive, and Arbeitnow |
+| `POST` | `/api/v1/jobs/scrape` | Trigger on-demand ingestion across JobTech, Remotive, and Arbeitnow (`ROLE_ADMIN` only) |
 
 ### Application Kit & PDF Endpoints
 | Method | Route | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/kits` | List all `ApplicationKit` records ordered by `updatedAt` descending |
-| `POST` | `/api/v1/kits/generate/{jobId}` | Generate or fetch an existing tailored `ApplicationKit` for `jobId` |
+| `POST` | `/api/v1/kits/generate/{jobId}` | Generate or fetch an existing tailored `ApplicationKit` for `jobId` (`429` once the daily generation limit is reached) |
 | `GET` | `/api/v1/kits/{kitId}` | Retrieve a specific `ApplicationKit` |
 | `PUT` | `/api/v1/kits/{kitId}` | Save edits to `tailoredCvContent` and `tailoredCoverLetterContent` |
 | `GET` | `/api/v1/kits/{kitId}/pdf/cv` | Stream tailored CV as `application/pdf` |
@@ -351,7 +360,11 @@ GEMINI_MODEL=gemini-3.1-flash-lite
 
 ### 1. Production Profile (`application-prod.properties`)
 
-Activate the `prod` profile (`--spring.profiles.active=prod` or `SPRING_PROFILES_ACTIVE=prod`) when deploying with PostgreSQL. In production mode, Hibernate connects to PostgreSQL with `ddl-auto=update`, and the H2 console is explicitly disabled.
+Activate the `prod` profile (`--spring.profiles.active=prod` or `SPRING_PROFILES_ACTIVE=prod`) when deploying with PostgreSQL. In production mode the app connects to PostgreSQL, the H2 console is disabled, and demo seeding is off.
+
+**Schema migrations:** Flyway owns the schema (`src/main/resources/db/migration`) and Hibernate only validates it (`ddl-auto=validate`). Databases created by v1 (`ddl-auto=update`, no Flyway history) are baselined at V1 automatically on first start, so only later migrations run. Add schema changes as new `V<n>__description.sql` files; never edit an applied one. `FlywayPostgresMigrationTest` checks both a fresh database and a v1 upgrade on embedded PostgreSQL.
+
+**Sessions** are stored in PostgreSQL (Spring Session JDBC), so users stay signed in across restarts and redeploys.
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
@@ -363,6 +376,7 @@ Activate the `prod` profile (`--spring.profiles.active=prod` or `SPRING_PROFILES
 | `DB_PASSWORD` | Yes (prod) | — | PostgreSQL password |
 | `GEMINI_API_KEY` | No | `""` | Google Gemini API key; falls back to template engine if unset |
 | `GEMINI_MODEL` | No | `gemini-3.1-flash-lite` | Primary Gemini model identifier |
+| `APP_KITS_DAILY_GENERATION_LIMIT` | No | `20` | Max new application kits per user per rolling 24 hours |
 
 ### 2. Multi-Stage Docker Image (`Dockerfile`)
 
@@ -422,7 +436,7 @@ flowchart LR
 
 ### Testing
 
-Run the full test suite (`111` tests) with:
+Run the full test suite (`131` tests) with:
 
 ```bash
 ./mvnw test
@@ -432,7 +446,8 @@ The test suite spans all application layers:
 * **Persistence Slice (`@DataJpaTest`):** `AppUserRepository`, `JobPostingRepository`, and `ApplicationKitRepository` custom query verification.
 * **Service Unit Tests (JUnit 5 + Mockito):** `JobScraperService`, `MatchingEngineService`, `PdfExportService` (including empty-content guards), `ProfileService`, and `TailoringService`.
 * **Web & API Slice (`MockMvc`):** `AuthWebController`, `DashboardWebController`, `JobWebController`, `KitWebController`, `ProfileWebController`, `JobApiController`, `KitApiController`, and `ProfileApiController`.
-* **Full Integration (`@SpringBootTest`):** `JobappApplicationTests` validates full Spring context wiring and confirms the `demoData` `CommandLineRunner` skips execution when data already exists.
+* **Full Integration (`@SpringBootTest`):** `JobappApplicationTests` validates full Spring context wiring and confirms the `demoData` `CommandLineRunner` skips execution when data already exists. `SecurityIntegrationTest` drives the real security filter chain (anonymous access, CSRF, sign-in by username/email, legacy hash upgrade, cross-user access, admin-only scraping). `KitQuotaIntegrationTest` covers the daily generation limit.
+* **PostgreSQL Migrations:** `FlywayPostgresMigrationTest` boots the `prod` profile on embedded PostgreSQL for a fresh database and for an upgrade from a v1 database.
 
 ---
 
@@ -440,8 +455,9 @@ The test suite spans all application layers:
 
 Ongoing development areas planned for upcoming iterations:
 
-- [ ] **Spring Security & OAuth2/JWT:** Replace custom HTTP session attributes with Spring Security filter chains and optional OAuth2 social login.
-- [ ] **Schema Migrations:** Introduce Flyway or Liquibase migrations for versioned PostgreSQL deployments alongside `ddl-auto=validate`.
+- [x] **Spring Security:** Session-based form login, CSRF protection, per-user ownership checks.
+- [ ] **OAuth2 / API Tokens:** Social login, and token auth for non-browser API clients.
+- [x] **Schema Migrations:** Flyway migrations with `ddl-auto=validate`.
 - [ ] **Application Pipeline Tracking:** Expand kit statuses beyond `DRAFT` / `FINALIZED` (e.g., `APPLIED`, `INTERVIEWING`, `OFFER`) with timeline notes.
 - [ ] **Customizable PDF Templates:** Multiple CV layout themes and font presets in `PdfExportService`.
 - [ ] **Expanded Job Connectors:** Pluggable adapter interface for additional regional and specialized job boards.
