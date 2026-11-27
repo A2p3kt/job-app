@@ -20,6 +20,7 @@ import org.springframework.security.web.context.DelegatingSecurityContextReposit
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -75,7 +76,8 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) ->
                 (apiRequests.matches(request) ? apiEntryPoint : pageEntryPoint)
                         .commence(request, response, authException)))
-            .securityContext(ctx -> ctx.securityContextRepository(securityContextRepository));
+            .securityContext(ctx -> ctx.securityContextRepository(securityContextRepository))
+            .addFilterAfter(new EagerCsrfTokenFilter(), CsrfFilter.class);
 
         if (h2ConsoleEnabled) {
             http.csrf(csrf -> csrf.ignoringRequestMatchers(
