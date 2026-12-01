@@ -80,7 +80,7 @@ public class JobWebControllerTest {
         testProfile = new MasterProfile(
                 user,
                 JobCategory.TECHNOLOGY,
-                "Toluwalase Ayoola",
+                "Demo Candidate",
                 "+358 40 123 4567",
                 "Software Engineer",
                 "Developer",

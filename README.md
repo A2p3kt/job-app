@@ -215,7 +215,7 @@ On startup, the `CommandLineRunner` checks record counts across all five reposit
 | Attribute | Seeded Value |
 | :--- | :--- |
 | **Credentials** | Username: `tolu` / Password: `password123` |
-| **Candidate** | Toluwalase Ayoola — *Lead Cloud Architect & Senior Distributed Systems Engineer* (`TECHNOLOGY`) |
+| **Candidate** | Demo Candidate (fictional) — *Lead Cloud Architect & Senior Distributed Systems Engineer* (`TECHNOLOGY`) |
 | **Skills** | Java 21, Spring Boot 4, Spring Cloud, Kubernetes, Docker, AWS (ECS, EKS, Lambda, RDS), PostgreSQL, Apache Kafka, Redis, Terraform, REST & GraphQL APIs, Microservices, CI/CD, Git, Linux |
 | **Locations** | Helsinki, Espoo, Tampere, Stockholm, Remote |
 | **Experience** | *Lead Backend Engineer & Distributed Systems Architect* @ Nordic Cloud Platforms Oy (2022–Present)<br/>*Senior Java Software Engineer* @ FinTech Solutions Nordics (2019–2022) |

@@ -79,7 +79,7 @@ public class KitWebControllerTest {
         testProfile = new MasterProfile(
                 testUser,
                 JobCategory.TECHNOLOGY,
-                "Toluwalase Ayoola",
+                "Demo Candidate",
                 "+358 40 123 4567",
                 "Senior Software Engineer",
                 "Bio",

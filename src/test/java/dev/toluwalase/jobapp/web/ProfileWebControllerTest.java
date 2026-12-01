@@ -64,7 +64,7 @@ public class ProfileWebControllerTest {
         testProfile = new MasterProfile(
                 user,
                 JobCategory.TECHNOLOGY,
-                "Toluwalase Ayoola",
+                "Demo Candidate",
                 "+358 40 123 4567",
                 "Senior Software Engineer",
                 "Bio",
@@ -115,7 +115,7 @@ public class ProfileWebControllerTest {
         mockMvc.perform(post("/profile/update")
                         .principal(TOLU)
                         .param("id", "999") // someone else's profile id: must be ignored
-                        .param("fullName", "Toluwalase Ayoola")
+                        .param("fullName", "Demo Candidate")
                         .param("specialization", "TECHNOLOGY")
                         .param("headline", "Dev")
                         .param("summary", "Bio")
@@ -137,7 +137,7 @@ public class ProfileWebControllerTest {
         mockMvc.perform(post("/profile/update")
                         .principal(TOLU)
                         .param("id", "10")
-                        .param("fullName", "Toluwalase Ayoola")
+                        .param("fullName", "Demo Candidate")
                         .param("specialization", "TECHNOLOGY")
                         .param("headline", "Dev")
                         .param("summary", "Bio")

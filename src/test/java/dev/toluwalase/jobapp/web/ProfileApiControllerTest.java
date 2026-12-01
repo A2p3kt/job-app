@@ -57,7 +57,7 @@ public class ProfileApiControllerTest {
         testProfile = new MasterProfile(
                 user,
                 JobCategory.TECHNOLOGY,
-                "Toluwalase Ayoola",
+                "Demo Candidate",
                 "+358401234567",
                 "Full Stack Developer",
                 "Software engineering professional.",
@@ -74,7 +74,7 @@ public class ProfileApiControllerTest {
 
         mockMvc.perform(get("/api/v1/profile"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fullName").value("Toluwalase Ayoola"))
+                .andExpect(jsonPath("$.fullName").value("Demo Candidate"))
                 .andExpect(jsonPath("$.specialization").value("TECHNOLOGY"))
                 .andExpect(jsonPath("$.headline").value("Full Stack Developer"));
     }
@@ -89,7 +89,7 @@ public class ProfileApiControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(testProfile)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fullName").value("Toluwalase Ayoola"));
+                .andExpect(jsonPath("$.fullName").value("Demo Candidate"));
 
         verify(profileService).updateProfile(any(), any(MasterProfile.class));
     }

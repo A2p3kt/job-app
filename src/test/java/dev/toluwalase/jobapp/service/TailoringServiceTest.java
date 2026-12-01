@@ -99,7 +99,7 @@ public class TailoringServiceTest {
         testProfile = new MasterProfile(
                 testUser,
                 JobCategory.TECHNOLOGY,
-                "Toluwalase Ayoola",
+                "Demo Candidate",
                 "+358 40 123 4567",
                 "Senior Backend Engineer",
                 "Passionate software engineer building resilient distributed systems.",
@@ -169,7 +169,7 @@ public class TailoringServiceTest {
         String cv = tailoringService.generateDeterministicCv(testProfile, testItems, testJob, testMatch);
 
         assertNotNull(cv);
-        assertTrue(cv.contains("# Toluwalase Ayoola"), "CV should contain candidate's full name header");
+        assertTrue(cv.contains("# Demo Candidate"), "CV should contain candidate's full name header");
         assertTrue(cv.contains("tolu@example.com"), "CV should contain candidate's contact email");
         assertTrue(cv.contains("Senior Java Developer at Nordic Tech Solutions"), "CV should cite target position and employer");
         assertTrue(cv.contains("## PROFESSIONAL SUMMARY"), "CV should include Professional Summary section");
@@ -197,7 +197,7 @@ public class TailoringServiceTest {
         assertTrue(letter.contains("Technology & IT"), "Cover letter should cite candidate specialization");
         assertTrue(letter.contains("92% compatibility score"), "Cover letter should mention match compatibility");
         assertTrue(letter.contains("Sincerely,"), "Cover letter should include formal sign-off");
-        assertTrue(letter.contains("Toluwalase Ayoola"), "Cover letter should include candidate's full name");
+        assertTrue(letter.contains("Demo Candidate"), "Cover letter should include candidate's full name");
     }
 
     @Test
@@ -246,7 +246,7 @@ public class TailoringServiceTest {
         assertEquals(999L, result.getId());
         assertEquals(92, result.getMatchScore());
         assertEquals("DRAFT", result.getStatus());
-        assertTrue(result.getTailoredCvContent().contains("Toluwalase Ayoola"));
+        assertTrue(result.getTailoredCvContent().contains("Demo Candidate"));
         assertTrue(result.getTailoredCoverLetterContent().contains("Nordic Tech Solutions"));
         verify(kitRepository).save(any(ApplicationKit.class));
     }

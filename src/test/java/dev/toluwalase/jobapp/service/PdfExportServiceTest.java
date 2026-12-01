@@ -43,7 +43,7 @@ public class PdfExportServiceTest {
         );
 
         String sampleCv = """
-                # Toluwalase Ayoola
+                # Demo Candidate
                 **Senior Backend Engineer** | tolu@example.com | +358 40 123 4567 | Helsinki
                 > Target Position: Senior Java Engineer at Acme Corp
 
@@ -85,7 +85,7 @@ public class PdfExportServiceTest {
 
                 Sincerely,
 
-                Toluwalase Ayoola
+                Demo Candidate
                 tolu@example.com | +358 40 123 4567
                 """;
 

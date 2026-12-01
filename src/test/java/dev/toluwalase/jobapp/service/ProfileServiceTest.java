@@ -61,7 +61,7 @@ public class ProfileServiceTest {
         testProfile = new MasterProfile(
                 testUser,
                 JobCategory.TECHNOLOGY,
-                "Toluwalase Ayoola",
+                "Demo Candidate",
                 "+358401234567",
                 "Senior Developer",
                 "Software engineer.",
@@ -78,7 +78,7 @@ public class ProfileServiceTest {
 
         Optional<MasterProfile> found = profileService.getProfileByUserId(1L);
         assertTrue(found.isPresent());
-        assertEquals("Toluwalase Ayoola", found.get().getFullName());
+        assertEquals("Demo Candidate", found.get().getFullName());
     }
 
     @Test
@@ -88,7 +88,7 @@ public class ProfileServiceTest {
 
         Optional<MasterProfile> found = profileService.getProfileByUsername("tolu");
         assertTrue(found.isPresent());
-        assertEquals("Toluwalase Ayoola", found.get().getFullName());
+        assertEquals("Demo Candidate", found.get().getFullName());
     }
 
     @Test

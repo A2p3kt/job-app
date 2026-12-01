@@ -78,7 +78,7 @@ public class DemoDataSeeder {
                     // 1. Seed Demo User & Career Profile
                     AppUser demoUser = new AppUser(
                                     "tolu",
-                                    "hello@toluwalase.dev",
+                                    "demo@example.com",
                                     passwordEncoder.encode("password123"),
                                     "LOCAL",
                                     "ROLE_USER");
@@ -87,7 +87,7 @@ public class DemoDataSeeder {
                     MasterProfile demoProfile = new MasterProfile(
                                     demoUser,
                                     JobCategory.TECHNOLOGY,
-                                    "Toluwalase Ayoola",
+                                    "Demo Candidate",
                                     "+358 40 123 4567",
                                     "Lead Cloud Architect & Senior Distributed Systems Engineer",
                                     "Pragmatic, results-driven software engineer with 6+ years of experience architecting high-throughput distributed microservices, event-driven streaming architectures, and resilient cloud infrastructure using Java 21, Spring Boot 4, Kubernetes, and AWS. Proven track record of scaling low-latency APIs processing 25,000+ req/s, cutting cloud infrastructure costs by 35%, and integrating generative AI to automate mission-critical workflows.",
@@ -291,8 +291,8 @@ public class DemoDataSeeder {
                     JobPosting job2 = jobRepository.findByExternalId("seed-job-002").orElse(null);
 
                     if (job1 != null) {
-                            String cv1 = "# Toluwalase Ayoola\n"
-                                            + "hello@toluwalase.dev | +358 40 123 4567 | Helsinki, Finland | linkedin.com/in/toluwalase\n\n"
+                            String cv1 = "# Demo Candidate\n"
+                                            + "demo@example.com | +358 40 000 0000 | Helsinki, Finland | linkedin.com/in/demo-candidate\n\n"
                                             + "## Professional Summary\n"
                                             + "Lead Cloud Architect & Senior Distributed Systems Engineer with 6+ years of experience architecting resilient Java 21 and Spring Boot platforms. Deep expertise in PostgreSQL transactional databases, microservices, and Docker containerization.\n\n"
                                             + "## Core Competencies\n"
@@ -322,8 +322,8 @@ public class DemoDataSeeder {
                                             + "In my recent role as Lead Backend Engineer at Nordic Cloud Platforms Oy, I architected distributed microservices processing more than 25,000 requests per second with high availability. I specialize in designing transactional data models in PostgreSQL, optimizing ORM layers with Spring Data JPA, and packaging services into lightweight Docker containers for seamless deployment. My background directly aligns with your technical stack and engineering standards.\n\n"
                                             + "I would welcome the opportunity to discuss how my technical leadership and microservices experience can help Nordic Financial Technologies scale its financial infrastructure. Thank you for your time and consideration.\n\n"
                                             + "Warm regards,\n\n"
-                                            + "Toluwalase Ayoola\n"
-                                            + "hello@toluwalase.dev | +358 40 123 4567";
+                                            + "Demo Candidate\n"
+                                            + "demo@example.com | +358 40 000 0000";
 
                             ApplicationKit kit1 = new ApplicationKit(
                                             demoUser,
@@ -337,8 +337,8 @@ public class DemoDataSeeder {
                     }
 
                     if (job2 != null) {
-                            String cv2 = "# Toluwalase Ayoola\n"
-                                            + "hello@toluwalase.dev | +358 40 123 4567 | Helsinki, Finland | linkedin.com/in/toluwalase\n\n"
+                            String cv2 = "# Demo Candidate\n"
+                                            + "demo@example.com | +358 40 000 0000 | Helsinki, Finland | linkedin.com/in/demo-candidate\n\n"
                                             + "## Professional Summary\n"
                                             + "Senior Cloud & DevOps Engineer with 6+ years of experience designing and managing scalable cloud infrastructure on AWS. Certified Kubernetes Administrator (CKA) and AWS Certified Solutions Architect Professional.\n\n"
                                             + "## Core Competencies\n"
@@ -355,8 +355,8 @@ public class DemoDataSeeder {
                                             + "Holding both the AWS Certified Solutions Architect — Professional and Certified Kubernetes Administrator (CKA) certifications, I bring deep practical experience in Terraform automation, Docker packaging, and resilient Linux system administration. At Nordic Cloud Platforms Oy, I led our cloud migration to Kubernetes on AWS, drastically increasing developer velocity while improving system fault tolerance.\n\n"
                                             + "I look forward to discussing how my cloud infrastructure and automation expertise can support Aura Cloud's mission.\n\n"
                                             + "Sincerely,\n\n"
-                                            + "Toluwalase Ayoola\n"
-                                            + "hello@toluwalase.dev | +358 40 123 4567";
+                                            + "Demo Candidate\n"
+                                            + "demo@example.com | +358 40 000 0000";
 
                             ApplicationKit kit2 = new ApplicationKit(
                                             demoUser,
